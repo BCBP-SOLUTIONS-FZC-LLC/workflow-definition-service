@@ -8,6 +8,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-11-30
+
+### Changed
+
+- A `404` from Entitlements (a tenant whose first entitlement set is not computed yet) is counted in `workflow_definition_service_entitlements_call_errors_total` under the new reason `not_found` instead of `status`, so a new tenant does not read as an outage. The read still fails closed: create, clone and promote answer `503 UPSTREAM_UNAVAILABLE`. LLD rev 1.107 describes it, and the repo copy of the LLD takes the design repository's rev 1.106.
+- The chart records the Entitlements egress values (namespace `commercial`, pod label `commercial-entitlements`, port 8080) as confirmed by Commercial, and `.claude/CLAUDE.md` is trimmed below its 150-line cap.
+
 ## [0.3.0] — 2026-11-26
 
 ### Fixed

@@ -126,7 +126,7 @@ func registerServiceMetrics() {
 		"reason"))
 	EntitlementsCallErrorsTotal = must(gincommon.NewCounterVec(nil,
 		"workflow_definition_service_entitlements_call_errors_total",
-		"Failed Entitlements limit reads, by reason (transport, status or response).",
+		"Failed Entitlements limit reads, by reason (transport, status, not_found or response).",
 		"reason"))
 	EntitlementsStaleServedTotal = must(gincommon.NewCounter(nil,
 		"workflow_definition_service_entitlements_stale_served_total",
@@ -137,7 +137,7 @@ func registerServiceMetrics() {
 	EntitlementsReadPanicsTotal = must(gincommon.NewCounter(nil,
 		"workflow_definition_service_entitlements_read_panics_total",
 		"Entitlements reads that panicked and were recovered; each counts as a failed read."))
-	for _, reason := range []string{"transport", "status", "response"} {
+	for _, reason := range []string{"transport", "status", "not_found", "response"} {
 		EntitlementsCallErrorsTotal.WithLabelValues(reason)
 	}
 }

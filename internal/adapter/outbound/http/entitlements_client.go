@@ -24,6 +24,7 @@ const (
 	failTransport = "transport"
 	failStatus    = "status"
 	failResponse  = "response"
+	failNotFound  = "not_found"
 )
 
 var _ port.EntitlementsReader = (*EntitlementsClient)(nil)
@@ -69,6 +70,9 @@ func (c *EntitlementsClient) readWorkflowTemplateLimit(ctx context.Context, tena
 	}
 	defer resp.Body.Close() //nolint:errcheck // a failed close of a response body is not actionable
 
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, failNotFound, fmt.Errorf("%w: entitlements returned 404, no set for the tenant yet: %s", domain.ErrUpstreamUnavailable, errorSnippet(resp.Body))
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, failStatus, fmt.Errorf("%w: entitlements returned %d: %s", domain.ErrUpstreamUnavailable, resp.StatusCode, errorSnippet(resp.Body))
 	}
