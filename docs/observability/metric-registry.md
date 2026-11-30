@@ -49,7 +49,7 @@ The registry defines no `workflow_*` metrics yet, so none are emitted.
 | `workflow_definition_service_cache_misses_total` | counter | - | Total compiled-plan cache misses on the internal compiled-plan read. |
 | `workflow_definition_service_clone_total` | counter | `status` | Total version clone attempts, labelled by outcome. |
 | `workflow_definition_service_compile_duration_seconds` | histogram | - | Duration of BPMN compiler.Compile calls (DSL generation from validated BPMN XML). |
-| `workflow_definition_service_entitlements_call_errors_total` | counter | `reason` | Failed Entitlements limit reads, by reason (transport, status or response). |
+| `workflow_definition_service_entitlements_call_errors_total` | counter | `reason` | Failed Entitlements limit reads, by reason (transport, status, not_found or response). |
 | `workflow_definition_service_entitlements_oldest_served_age_seconds` | gauge | - | Age in seconds of the oldest held limit served past its TTL, over the last TTL window; 0 when none was. |
 | `workflow_definition_service_entitlements_read_panics_total` | counter | - | Entitlements reads that panicked and were recovered; each counts as a failed read. |
 | `workflow_definition_service_entitlements_stale_served_total` | counter | - | Workflow template limit answers served from a held value older than its TTL while a refresh runs or backs off. |
