@@ -10,8 +10,6 @@ Key responsibilities: BPMN ingestion, structural/semantic/topological validation
 
 **This service publishes no events and keeps no outbox.** `api/asyncapi.yaml` documents the four inbound messages (`DepartmentMembershipRevoked`, `MembershipRevoked`, `TenantMembershipsPurged`, `TenantStateChanged`) and no outbound channel. A future outbound event designs its contract and names a consumer first, and brings its own outbox, relay and schema registry client in the same change.
 
----
-
 ## Platform Libraries
 
 Four private Go modules hosted on GitHub, fetched at build time via `GOPRIVATE` — **never** reference or import them from local directories.
@@ -21,7 +19,7 @@ Four private Go modules hosted on GitHub, fetched at build time via `GOPRIVATE` 
 | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2` | Typed event envelope (the inbound handler decodes it); the SNS publisher and outbox runner are unused |
 | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2` | pgx pool, RLS GUC injection, transactor, `migrate.Runner` (golang-migrate) |
 | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon` | Gin middleware, OTel tracing init, Zap logger |
-| `github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-models` | Shared compiled-plan DSL (`pkg/dsl`) + stage-type enum constants (`pkg/enums`) used by the BPMN compiler and shared with the Execution Service. `internal/core/domain/compiled_plan.go` was deleted — every compiler/service call site imports `pkg/dsl` directly instead. |
+| `github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-models` | Shared compiled-plan DSL (`pkg/dsl`) + stage-type enum constants (`pkg/enums`) used by the BPMN compiler and shared with the Execution Service |
 
 Current pinned versions, per-version quirks/gotchas, and the fetch/upgrade command live in [`.claude/operations.md`](operations.md) § Platform Library Versions — this table is deliberately version-less to avoid the two drifting out of sync.
 
@@ -33,8 +31,6 @@ Current pinned versions, per-version quirks/gotchas, and the fetch/upgrade comma
 - **`platform-libs/`** is a local read-only reference copy only. **`.design/`** is the same: design documents (HLD, LLD, DBML) for reference.
 - When a comment needs to cite rationale written down elsewhere, reference the design doc by name and section (e.g. "execution LLD §2.5") rather than restating it — design docs may only exist as shareable documents outside this repo, so name them, don't path them. But first try to not mention any comment at all.
 - **Any request field that gets interpolated into an external resource path (a secrets-store path, a file path, anything a downstream system resolves as a hierarchy) must be allowlisted (e.g. `^[a-zA-Z0-9_-]+$`) before it touches the path, not just non-empty-checked.** A `WriteCredential`-style endpoint that built an OpenBao path from unvalidated `connector_type`/`field_name` allowed a `"../<other-tenant>/x"` value to climb out of the caller's own tenant subtree — found in review, not by design. Where a field's legal values are already a closed set (e.g. a connector type), validate against that set directly instead of (or in addition to) a charset regex.
-
----
 
 ## Common Commands
 
@@ -71,15 +67,8 @@ make helm-check             # lint + render the chart
 make fix                    # gofmt + golangci-lint --fix (auto-fix formatting and lint)
 make alerts-test            # promtool unit tests of the alert rules
 make check                  # gofmt check + lint + vet + arch-lint + metrics-lint + alerts-test + contract-breaking + design-sync-check-test + test + coverage gate (full local CI, read-only)
-
-# Container checks (run 'make tools' first to install hadolint + trivy)
-make docker-lint            # lint Dockerfile with Hadolint (native binary, no image needed)
-make docker-trivy           # scan source/deps for HIGH/CRITICAL CVEs (trivy fs, no image needed)
-make docker-check           # docker-lint + docker-trivy (no GO_PRIVATE_TOKEN needed)
-make docker-build           # build service image (requires GO_PRIVATE_TOKEN in env)
+make docker-check           # hadolint + trivy fs; make docker-build needs GO_PRIVATE_TOKEN
 ```
-
----
 
 ## Architecture
 
@@ -111,18 +100,9 @@ test/
 
 `cmd/server/app.go` starts: HTTP (`:8080`, the internal API at `/api/v1/internal` included), metrics (`:9091`), the RLS violation exporter and, unless switched off, the tenant purger. The servers stop gracefully on OS signal with a 30-second timeout.
 
----
-
 ## Code Generation
 
-```bash
-make generate        # must re-run after editing db/queries/*.sql
-make mock            # must re-run after changing core/port/ interfaces
-```
-
-Generated files are gitignored: `gen/`, `internal/adapter/outbound/postgres/db/`, `internal/core/port/mocks/`. CI `generate` job produces these and uploads them as an artifact consumed by all downstream jobs.
-
----
+Re-run `make generate` after editing `db/queries/*.sql` and `make mock` after changing `core/port/` interfaces. Their output (`gen/`, `internal/adapter/outbound/postgres/db/`, `internal/core/port/mocks/`) is gitignored and produced in CI.
 
 ## Test Layout
 
@@ -134,8 +114,6 @@ Generated files are gitignored: `gen/`, `internal/adapter/outbound/postgres/db/`
 | `test/fixtures/` | Shared `NewTestPool` helper | — |
 
 Integration tests require Docker. Pre-pull the image once: `make tools-integration`.
-
----
 
 ## Key Design Decisions
 
