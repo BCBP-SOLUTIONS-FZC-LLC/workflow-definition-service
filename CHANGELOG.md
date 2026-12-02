@@ -12,6 +12,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment. Release the Execution Service `0.3.0` first: its contract copy follows this service's internal API.
 
+### Fixed (2026-12-03 — two creates of one module process id, LLD rev 1.110)
+
+- **A module create waits for another create of the same process id instead of failing with `503`.** A tenant module and a global module created at once with one process id relied on serialization retries alone; while the other create was still in progress every retry could fail, and the request was answered `503 UPSTREAM_UNAVAILABLE`, so the outcome depended on how fast the database answered. The create transaction now takes a lock on the process id first (held until it ends); the second create waits, then is refused `409 MODULE_PROCESS_ID_CONFLICT`. A deterministic test holds the first create open and checks that the second waits and is refused.
+
 ### Changed (2026-12-02 — platform-events v2.4.0)
 
 - **`platform-events` v2.3.0 → v2.4.0.** Additive: a batch consumer, a Glue encoding codec, a poll observer, `SentTimestamp` and a queue inspector, none of which this service adopts, and OpenTelemetry 1.47.0 for GO-2026-6974 on the SNS publisher path. This service uses only the envelope type, which is unchanged, and no metric changes.
