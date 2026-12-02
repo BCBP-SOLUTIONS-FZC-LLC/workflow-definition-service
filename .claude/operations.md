@@ -53,7 +53,7 @@ Branch protection required checks come from **two active GitHub rulesets** that 
 
 `validate-test.yml`'s `test` job runs real integration tests (testcontainers) in the same job as unit tests — no separate `Iint` job, matching iam's structure. Docker is available on `ubuntu-latest`.
 
-Coverage is **merged** across suites: `make test` writes `.coverage/unit.out`, `make test-integration` writes `.coverage/integration.out`, `make merge-coverage` combines them (max-count-per-block, via `scripts/merge_coverage.py`) into `.coverage/coverage.out` — the single profile `cover-check-pkg` and the global **95%** gate (`coverage-gate.sh`) both read. `make test-ci` runs all three steps; `make check` and CI both call it. Generated packages (`postgres/db`, `mocks`) and the postgres repo adapter (`postgres/`) are excluded from coverage entirely (not just from one suite's gate).
+Coverage is **merged** across suites: `make test` writes `.coverage/unit.out`, `make test-integration` writes `.coverage/integration.out`, `make merge-coverage` combines them (max-count-per-block, via `.github/scripts/merge_coverage.py`) into `.coverage/coverage.out` — the single profile `cover-check-pkg` and the global **95%** gate (`coverage-gate.sh`) both read. `make test-ci` runs all three steps; `make check` and CI both call it. Generated packages (`postgres/db`, `mocks`) and the postgres repo adapter (`postgres/`) are excluded from coverage entirely (not just from one suite's gate).
 
 ## Prometheus Metrics
 
