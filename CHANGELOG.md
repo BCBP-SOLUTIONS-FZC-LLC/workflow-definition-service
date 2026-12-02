@@ -12,6 +12,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment. Release the Execution Service `0.3.0` first: its contract copy follows this service's internal API.
 
+### Changed (2026-12-02 — platform-events v2.4.0)
+
+- **`platform-events` v2.3.0 → v2.4.0.** Additive: a batch consumer, a Glue encoding codec, a poll observer, `SentTimestamp` and a queue inspector, none of which this service adopts, and OpenTelemetry 1.47.0 for GO-2026-6974 on the SNS publisher path. This service uses only the envelope type, which is unchanged, and no metric changes.
+
 ### Changed (2026-12-02 — platform-gincommon v2.8.0 and platform-pgcommon v2.1.0)
 
 - **Dependencies.** platform-gincommon v2.8.0 (an optional `code` on a field error, strict JSON binding, OpenTelemetry 1.47.0 for GO-2026-6974 and GO-2026-6975) and platform-pgcommon v2.1.0. Both OpenAPI documents carry the library's `ValidationError` schema with its `code` member; the BPMN validation codes use it (see the breaking subsection below), so no extension member and no extra schema are needed.

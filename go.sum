@@ -4,8 +4,8 @@ github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6 h1:He8af
 github.com/AdaLogics/go-fuzz-headers v0.0.0-20240806141605-e8a1dd7889d6/go.mod h1:8o94RPi1/7XTJvwPpRSzSUedZrtlirdB3r9Z20bi2f8=
 github.com/Azure/go-ansiterm v0.0.0-20261013165250-51075c6ea6bc h1:58s5YzGPNAP7+e1uemaL0ax/NPSeJOHdRpRIowd+JDk=
 github.com/Azure/go-ansiterm v0.0.0-20261013165250-51075c6ea6bc/go.mod h1:DMNF6Kxv+EcuUvVuNkvC3f+BjEEmc/Fn9aU+qiD8zpU=
-github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.3.0 h1:BC9HAEi/yk4DuvaPtQx+V2xOpO4AvI4Ik0ynN0jaFws=
-github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.3.0/go.mod h1:VTDG0P8wYnKGGKKRY8mAFicBt93g9AiRqbAI68aiH+U=
+github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.4.0 h1:4HnWR7RySdsYct6ItSfp3nIpdZWVHs3kiXKUmLlFUhU=
+github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events/v2 v2.4.0/go.mod h1:XGOlX5JeIL+N/phf8U0Qru99fgL73ExgR8b5j6d8Il4=
 github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0 h1:17Rnfy/S4hQ34l/ubfPjYJRAqtVSgn6/XHEpcaCr3Ps=
 github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0/go.mod h1:kx0ztxieVryy+AjzL8ESuOTIaU89VV0+13UeAS7CzqM=
 github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2 v2.1.0 h1:KRpV5w8/KshtcDBJlLP8W+cowUnzq0/pt+asNnn8d6A=
