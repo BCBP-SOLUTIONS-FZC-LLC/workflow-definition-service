@@ -173,9 +173,9 @@ func TestGetVersionDiff_BpmnThatFailsCompilation_ReturnsAValidationProblemPerIss
 	first, ok := params[0].(map[string]any)
 	require.True(t, ok)
 	assert.Contains(t, first["message"], "Zeebe namespace")
-	firstElement := bpmnErrorsOf(t, prob)[0]
+	firstElement := findingsOf(t, prob)[0]
 	assert.Equal(t, "MISSING_NAMESPACE", firstElement["code"])
-	assert.Equal(t, first["field"], firstElement["element"])
+	assert.Equal(t, first["field"], firstElement["field"])
 }
 
 func TestGetVersionDiff_CompiledMainPlanMissing_Returns500WithoutLeakingTheCause(t *testing.T) {

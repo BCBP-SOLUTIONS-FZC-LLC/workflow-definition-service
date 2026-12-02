@@ -60,24 +60,22 @@ func detailOf(prob map[string]any) string {
 
 func assertBPMNFindings(t *testing.T, prob map[string]any, want []map[string]any) {
 	t.Helper()
-	wantFields := make([]any, len(want))
-	wantElements := make([]map[string]any, len(want))
+	wantFields := make([]map[string]any, len(want))
 	for i, w := range want {
-		wantFields[i] = map[string]any{"field": w["field"], "message": w["message"]}
-		wantElements[i] = map[string]any{"element": w["field"], "code": w["code"], "message": w["message"]}
+		wantFields[i] = map[string]any{"field": w["field"], "message": w["message"], "code": w["code"]}
 	}
-	assert.Equal(t, wantFields, prob["validationErrors"])
-	assert.Equal(t, wantElements, bpmnErrorsOf(t, prob))
+	assert.Equal(t, wantFields, findingsOf(t, prob))
+	assert.NotContains(t, prob, "bpmnErrors")
 }
 
-func bpmnErrorsOf(t *testing.T, prob map[string]any) []map[string]any {
+func findingsOf(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["bpmnErrors"].([]any)
-	require.True(t, ok, "bpmnErrors missing: %v", prob)
+	raw, ok := prob["validationErrors"].([]any)
+	require.True(t, ok, "validationErrors missing: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, e := range raw {
 		out[i], ok = e.(map[string]any)
-		require.True(t, ok, "bpmnErrors[%d] is not an object: %v", i, e)
+		require.True(t, ok, "validationErrors[%d] is not an object: %v", i, e)
 	}
 	return out
 }

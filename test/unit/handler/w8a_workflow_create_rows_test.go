@@ -370,7 +370,7 @@ func TestW8aCreateWorkflow_DataAfterTheJSONValue_Is400NotValidJSON(t *testing.T)
 			w := do(router, w8aRawCreateReq(tc.body, "tenant_admin"))
 
 			prob := w8aProblem(t, w, http.StatusBadRequest, "VALIDATION_FAILED", "validation-failed")
-			assert.Equal(t, "The request body has data after its JSON value.", prob["detail"])
+			assert.Equal(t, "The request body has data after the JSON value.", prob["detail"])
 			assert.NotContains(t, prob, "validationErrors")
 			assert.Empty(t, rec.recorded(), "a body with data after its value never reaches the service")
 		})

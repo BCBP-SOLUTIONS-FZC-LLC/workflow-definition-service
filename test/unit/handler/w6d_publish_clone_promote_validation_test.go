@@ -97,7 +97,7 @@ func TestPublishVersion_DataAfterTheJSONValue_IsRefusedAsInvalidJSON(t *testing.
 			assert.Equal(t, "application/problem+json", strings.Split(w.Header().Get("Content-Type"), ";")[0])
 			p := w6dDecodeProblem(t, w)
 			assert.Equal(t, "VALIDATION_FAILED", p.Code)
-			assert.Equal(t, "The request body has data after its JSON value.", p.Detail)
+			assert.Equal(t, "The request body has data after the JSON value.", p.Detail)
 			assert.Empty(t, p.InvalidParams, "trailing data names no field")
 			assert.Zero(t, spy.calls, "a body with a second value must not reach the service")
 		})

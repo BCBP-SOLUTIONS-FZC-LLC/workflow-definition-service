@@ -3,7 +3,6 @@ package handler
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
@@ -62,6 +60,7 @@ func problemType(status int, code ErrCode) problem.Type {
 type invalidParam struct {
 	Name   string
 	Reason string
+	Code   string
 }
 
 type moduleUseParam struct {
@@ -71,16 +70,10 @@ type moduleUseParam struct {
 	VersionNumber *int32               `json:"version_number,omitempty"`
 }
 
-type bpmnError struct {
-	Element string `json:"element"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
-
 func newProblem(status int, code ErrCode, detail string, params []invalidParam) *problem.Error {
 	fields := make([]problem.FieldError, len(params))
 	for i, p := range params {
-		fields[i] = problem.FieldError{Field: p.Name, Message: p.Reason}
+		fields[i] = problem.FieldError{Field: p.Name, Message: p.Reason, Code: p.Code}
 	}
 	return problem.NewError(problemType(status, code), detail).WithFields(fields...)
 }
@@ -150,10 +143,6 @@ func bindProblem(err error) *problem.Error {
 			fields[i] = problem.FieldError{Field: name, Message: "is not a known field"}
 		}
 		err = problem.NewValidationError(fields...).WithCause(err)
-	} else if errors.Is(err, errTrailingData) {
-		trailing := problem.NewValidationError().WithCause(err)
-		trailing.Detail = "The request body has data after its JSON value."
-		err = trailing
 	}
 	return gincommon.BindingError(err)
 }
@@ -185,13 +174,6 @@ func mappedProblem(err error) *problem.Error {
 	}
 	if quota, ok := errors.AsType[*domain.PlanQuotaError](err); ok {
 		return p.WithExtensions(map[string]any{"plan_code": quota.Plan, "limit": quota.Limit, "current_count": quota.Count})
-	}
-	if valErr, ok := errors.AsType[*domain.ValidationFailedError](err); ok {
-		elements := make([]bpmnError, len(valErr.Errors))
-		for i, e := range valErr.Errors {
-			elements[i] = bpmnError{Element: e.NodeID, Code: string(e.Code), Message: e.Message}
-		}
-		return p.WithExtension("bpmnErrors", elements)
 	}
 	return p
 }
@@ -249,7 +231,7 @@ func mapErr(err error) (status int, code ErrCode, detail string, params []invali
 	case errors.As(err, &valErr):
 		p := make([]invalidParam, len(valErr.Errors))
 		for i, e := range valErr.Errors {
-			p[i] = invalidParam{Name: e.NodeID, Reason: e.Message}
+			p[i] = invalidParam{Name: e.NodeID, Reason: e.Message, Code: string(e.Code)}
 		}
 		return http.StatusUnprocessableEntity, CodeBPMNValidation,
 			"BPMN semantic or structural validation failed.", p
@@ -271,36 +253,34 @@ func matchedSentinel(err error, sentinels ...error) string {
 	return sentinels[0].Error()
 }
 
-var errTrailingData = errors.New("request body has data after its JSON value")
-
 const maxEchoedFieldName = 64
 
 func bindStrictJSON(c *gin.Context, obj any) error {
 	if c.Request == nil || c.Request.Body == nil {
-		return errors.New("invalid request")
+		return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
 	}
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		return fmt.Errorf("read request body: %w", err)
 	}
-	if len(bytes.TrimSpace(body)) == 0 {
-		return fmt.Errorf("decode request body: %w", io.EOF)
+	if len(bytes.TrimSpace(body)) > 0 {
+		if err := checkFieldCase(body, obj); err != nil {
+			return err
+		}
 	}
-	if err := checkKnownFields(body, obj); err != nil {
+	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+	return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
+}
+
+func capFieldNames(err error) error {
+	p, ok := errors.AsType[*problem.Error](err)
+	if !ok {
 		return err
 	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(obj); err != nil {
-		return fmt.Errorf("decode request body: %w", err)
+	for i, f := range p.ValidationErrors {
+		p.ValidationErrors[i].Field = truncateFieldName(f.Field)
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return errTrailingData
-	}
-	if err := binding.Validator.ValidateStruct(obj); err != nil {
-		return fmt.Errorf("validate request body: %w", err)
-	}
-	return nil
+	return p
 }
 
 func recordVersionFromIfMatch(header string) (int64, bool) {

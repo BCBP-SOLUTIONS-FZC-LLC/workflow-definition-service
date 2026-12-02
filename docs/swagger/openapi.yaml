@@ -68,8 +68,8 @@ info:
     - A 500 carries no `detail`.
     - Some codes add extension members at the top level: `current_record_version`
       (DRAFT_CONCURRENCY), `uses` (MODULE_IN_USE), `plan_code`, `limit` and
-      `current_count` (PLAN_QUOTA_EXCEEDED), and `bpmnErrors`
-      (BPMN_VALIDATION_FAILED, see `BpmnValidationProblem`).
+      `current_count` (PLAN_QUOTA_EXCEEDED). A BPMN_VALIDATION_FAILED answer carries
+      each finding's BPMN error code in its `validationErrors` entry's `code`.
     - Each request runs under a 30-second deadline. A database or client call cut
       short by the deadline is answered `503 UPSTREAM_UNAVAILABLE`. The detail is usually `an upstream dependency is
       temporarily unavailable`, and `the request was cancelled or its deadline
@@ -1183,27 +1183,10 @@ components:
           type: string
           description: Fixed message; never the rejected value.
           example: must be in the future
-
-    BpmnValidationProblem:
-      description: >-
-        A ProblemDetails with the BPMN_VALIDATION_FAILED extension member
-        `bpmnErrors`: one entry per issue, the BPMN element id (empty for a
-        document-level issue), its BpmnErrorCode and its message. The same issues
-        are listed in `validationErrors`, field the element id and message the
-        issue's message.
-      allOf:
-        - $ref: '#/components/schemas/ProblemDetails'
-        - type: object
-          properties:
-            bpmnErrors:
-              type: array
-              items:
-                type: object
-                required: [element, code, message]
-                properties:
-                  element: { type: string }
-                  code: { type: string }
-                  message: { type: string }
+        code:
+          type: string
+          description: Optional stable machine-readable code of this field error.
+          example: DUPLICATE_SEQUENCE_FLOW
 
     VisualElementDef:
       type: object
@@ -1564,8 +1547,7 @@ components:
       description: >-
         The request is well-formed but refused. BPMN_VALIDATION_FAILED (detail `BPMN
         semantic or structural validation failed.`): one `validationErrors` entry per issue
-        (field the node id, message the issue's message) and one `bpmnErrors` entry per issue
-        (element the node id, code the BpmnErrorCode, message the issue's message). INVALID_INPUT: a text
+        (field the node id, message the issue's message, code the BpmnErrorCode). INVALID_INPUT: a text
         field over its limit, containing a NUL character or (where required) only
         whitespace, or a scope other than tenant or global. ASSIGNEE_INELIGIBLE (publish
         only): a default assignee is not an eligible member.
@@ -1574,7 +1556,7 @@ components:
         X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
       content:
         application/problem+json:
-          schema: { $ref: '#/components/schemas/BpmnValidationProblem' }
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
           example:
             type: "https://errors.company.com/definition/bpmn-validation-failed"
             title: "BPMN Validation Failed"
@@ -1586,11 +1568,8 @@ components:
             tenantId: "7ca648b2-b432-4744-884c-35fd556a310c"
             timestamp: "2026-11-13T09:30:00Z"
             validationErrors:
-              - { field: Task_design_prep, message: "userTask is missing zeebe:taskDefinition" }
-              - { field: Gateway_parallel_split, message: "Parallel split gateway has no reachable matching join gateway" }
-            bpmnErrors:
-              - { element: Task_design_prep, code: MISSING_TASK_DEFINITION, message: "userTask is missing zeebe:taskDefinition" }
-              - { element: Gateway_parallel_split, code: UNMATCHED_GATEWAY, message: "Parallel split gateway has no reachable matching join gateway" }
+              - { field: Task_design_prep, message: "userTask is missing zeebe:taskDefinition", code: MISSING_TASK_DEFINITION }
+              - { field: Gateway_parallel_split, message: "Parallel split gateway has no reachable matching join gateway", code: UNMATCHED_GATEWAY }
 
     InternalError:
       description: >-

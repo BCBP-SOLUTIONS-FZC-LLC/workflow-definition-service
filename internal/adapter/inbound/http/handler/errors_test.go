@@ -52,15 +52,6 @@ func decodeProblem(t *testing.T, body []byte) *problem.Problem {
 	return p
 }
 
-func decodeBPMNErrors(t *testing.T, p *problem.Problem) []bpmnError {
-	t.Helper()
-	var out []bpmnError
-	if _, err := p.Extension("bpmnErrors", &out); err != nil {
-		t.Fatalf("failed to decode bpmnErrors: %v", err)
-	}
-	return out
-}
-
 func TestErrResponse_StatusAndCode(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -175,15 +166,8 @@ func TestErrResponse_ValidationFailedError(t *testing.T) {
 			if tt.wantFirstNodeID != "" && p.ValidationErrors[0].Field != tt.wantFirstNodeID {
 				t.Errorf("validationErrors[0].field = %q, want %q", p.ValidationErrors[0].Field, tt.wantFirstNodeID)
 			}
-			elements := decodeBPMNErrors(t, p)
-			if len(elements) != tt.wantParamCount {
-				t.Fatalf("bpmnErrors len = %d, want %d", len(elements), tt.wantParamCount)
-			}
-			if tt.wantFirstNodeID != "" && elements[0].Element != tt.wantFirstNodeID {
-				t.Errorf("bpmnErrors[0].element = %q, want %q", elements[0].Element, tt.wantFirstNodeID)
-			}
-			if tt.wantFirstCode != "" && elements[0].Code != string(tt.wantFirstCode) {
-				t.Errorf("bpmnErrors[0].code = %q, want %q", elements[0].Code, tt.wantFirstCode)
+			if tt.wantFirstCode != "" && p.ValidationErrors[0].Code != string(tt.wantFirstCode) {
+				t.Errorf("validationErrors[0].code = %q, want %q", p.ValidationErrors[0].Code, tt.wantFirstCode)
 			}
 		})
 	}

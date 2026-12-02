@@ -42,12 +42,8 @@ type w9cProblem struct {
 	InvalidParams []struct {
 		Name   string `json:"field"`
 		Reason string `json:"message"`
+		Code   string `json:"code"`
 	} `json:"validationErrors"`
-	BpmnErrors []struct {
-		Element string `json:"element"`
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"bpmnErrors"`
 }
 
 func w9cDecode(t *testing.T, rec *httptest.ResponseRecorder) w9cProblem {
@@ -158,9 +154,8 @@ func TestAddModuleVersion_XMLWithoutADeclaredNamespace_Returns422MissingNamespac
 			assert.Equal(t, "BPMN_VALIDATION_FAILED", p.Code)
 			assert.Equal(t, w9cAddVersionPath(), p.Instance)
 			require.Len(t, p.InvalidParams, 1)
-			require.Len(t, p.BpmnErrors, 1)
-			assert.Equal(t, "MISSING_NAMESPACE", p.BpmnErrors[0].Code)
-			assert.Equal(t, p.InvalidParams[0].Name, p.BpmnErrors[0].Element)
+			require.Len(t, p.InvalidParams, 1)
+			assert.Equal(t, "MISSING_NAMESPACE", p.InvalidParams[0].Code)
 			assert.Contains(t, p.InvalidParams[0].Reason, tc.wantReason)
 			assert.Empty(t, w.log.infoLines("module version added"))
 		})
@@ -206,9 +201,8 @@ func TestAddModuleVersion_XMLWithNoProcessOrSeveral_Returns422NamingTheProcessCo
 			assert.Equal(t, "BPMN_VALIDATION_FAILED", p.Code)
 			assert.Equal(t, w9cAddVersionPath(), p.Instance)
 			require.Len(t, p.InvalidParams, 1)
-			require.Len(t, p.BpmnErrors, 1)
-			assert.Equal(t, tc.wantCode, p.BpmnErrors[0].Code)
-			assert.Equal(t, p.InvalidParams[0].Name, p.BpmnErrors[0].Element)
+			require.Len(t, p.InvalidParams, 1)
+			assert.Equal(t, tc.wantCode, p.InvalidParams[0].Code)
 			assert.Equal(t, tc.wantReason, p.InvalidParams[0].Reason)
 			assert.Empty(t, w.log.infoLines("module version added"))
 		})
@@ -236,9 +230,8 @@ func TestPublishModuleVersion_DraftCallsAnUnresolvableModule_Returns422OnTheCall
 	assert.Equal(t, w9cPublishPath(), p.Instance)
 	require.Len(t, p.InvalidParams, 1)
 	assert.Equal(t, "Alpha_Call", p.InvalidParams[0].Name)
-	require.Len(t, p.BpmnErrors, 1)
-	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", p.BpmnErrors[0].Code)
-	assert.Equal(t, p.InvalidParams[0].Name, p.BpmnErrors[0].Element)
+	require.Len(t, p.InvalidParams, 1)
+	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", p.InvalidParams[0].Code)
 	assert.Contains(t, p.InvalidParams[0].Reason, missing)
 	assert.Zero(t, w.tx.runs.Load(), "a refused draft never opens the publish transaction")
 	assert.Empty(t, w.log.infoLines("module version published"))
@@ -271,9 +264,8 @@ func TestPublishModuleVersion_ProblemInsideACalledModule_Returns422OnTheRootCall
 	assert.Equal(t, w9cPublishPath(), p.Instance)
 	require.Len(t, p.InvalidParams, 1, "the problem is reported once, on the call of the module being published")
 	assert.Equal(t, "Alpha_Call", p.InvalidParams[0].Name, "the finding points at the root call, not at Beta_Call or Gamma_Call")
-	require.Len(t, p.BpmnErrors, 1)
-	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", p.BpmnErrors[0].Code)
-	assert.Equal(t, p.InvalidParams[0].Name, p.BpmnErrors[0].Element)
+	require.Len(t, p.InvalidParams, 1)
+	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", p.InvalidParams[0].Code)
 	assert.True(t, strings.HasPrefix(p.InvalidParams[0].Reason,
 		`inside module "`+beta+`" version 1 → module "`+gamma+`" version 1: `), p.InvalidParams[0].Reason)
 	assert.Contains(t, p.InvalidParams[0].Reason, missing)

@@ -170,7 +170,6 @@ func TestBindProblem_ErrorOfNoKnownKind_GivesAFixedDetailAndNoFields(t *testing.
 	}{
 		{errors.New("boom"), "The request could not be bound."},
 		{fmt.Errorf("decode request body: %w", errors.New("unexpected token")), "The request could not be bound."},
-		{errTrailingData, "The request body has data after its JSON value."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.err.Error(), func(t *testing.T) {
@@ -216,7 +215,7 @@ type w6bTarget struct {
 	Deep     map[string]map[string][]w6bLeaf `json:"deep"`
 }
 
-func TestCollectUnknown_RawMessageMapKeysAndMismatchedShapes(t *testing.T) {
+func TestCheckFieldCase_WalksMapsListsAndRawMessages(t *testing.T) {
 	cases := []struct {
 		name string
 		body string
@@ -227,23 +226,23 @@ func TestCollectUnknown_RawMessageMapKeysAndMismatchedShapes(t *testing.T) {
 		{"a byte slice field given an object is left to the decoder", `{"raw_bytes":{"x":1}}`, nil},
 		{"map keys are data, never reported", `{"strs":{"anything":"a","else":"b"},"nested":{"k1":{"k2":{"name":"n"}}}}`, nil},
 		{"map values of non-struct type hold any shape", `{"strs":{"a":{"x":1}}}`, nil},
-		{"unknown key under a nested map value", `{"nested":{"k1":{"k2":{"zzq_unknown":"n"}}}}`, []string{"nested.k1.k2.zzq_unknown"}},
-		{"unknown key in a list held by a map", `{"lists":{"k":[{"name":"a"},{"other":"b"}]}}`, []string{"lists.k[1].other"}},
-		{"unknown key three maps deep", `{"deep":{"a":{"b":[{"name":"n","bad":1}]}}}`, []string{"deep.a.b[0].bad"}},
-		{"unknown key behind a pointer value in a map", `{"ptrs":{"k":{"extra":1}}}`, []string{"ptrs.k.extra"}},
+		{"a case variant under a nested map value", `{"nested":{"k1":{"k2":{"NAME":"n"}}}}`, []string{"nested.k1.k2.NAME"}},
+		{"a case variant in a list held by a map", `{"lists":{"k":[{"name":"a"},{"Name":"b"}]}}`, []string{"lists.k[1].Name"}},
+		{"a case variant three maps deep", `{"deep":{"a":{"b":[{"name":"n","nAme":1}]}}}`, []string{"deep.a.b[0].nAme"}},
+		{"a case variant behind a pointer value in a map", `{"ptrs":{"k":{"Name":1}}}`, []string{"ptrs.k.Name"}},
 		{"list items of a non-struct type are ignored", `{"tags":[{"x":1},["y"],"z"]}`, nil},
 		{"an object given where a list is declared is ignored", `{"leaves":{"x":1}}`, nil},
 		{"a list given where an object is declared is ignored", `{"leaf":[{"x":1}]}`, nil},
 		{"an object given where a string is declared is ignored", `{"id":{"x":1}}`, nil},
 		{"a list given where a string is declared is ignored", `{"id":[{"x":1}]}`, nil},
 		{"any-typed fields hold any shape", `{"free":{"a":{"b":1}},"free_list":[{"a":1},[{"b":2}]]}`, nil},
-		{"nested lists report the index of each level", `{"matrix":[[{"name":"a"}],[{"name":"b"},{"bad":1}]]}`, []string{"matrix[1][1].bad"}},
-		{"a fixed-size array is walked like a list", `{"fixed":[{"name":"a"},{"bad":1}]}`, []string{"fixed[1].bad"}},
+		{"nested lists report the index of each level", `{"matrix":[[{"name":"a"}],[{"name":"b"},{"NAME":1}]]}`, []string{"matrix[1][1].NAME"}},
+		{"a fixed-size array is walked like a list", `{"fixed":[{"name":"a"},{"Name":1}]}`, []string{"fixed[1].Name"}},
 		{"a null value is ignored", `{"leaf":null,"leaves":null,"strs":null}`, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := checkKnownFields([]byte(tc.body), &w6bTarget{})
+			err := checkFieldCase([]byte(tc.body), &w6bTarget{})
 
 			if tc.want == nil {
 				require.NoError(t, err)
@@ -252,31 +251,6 @@ func TestCollectUnknown_RawMessageMapKeysAndMismatchedShapes(t *testing.T) {
 			var unknown *unknownFieldsError
 			require.True(t, errors.As(err, &unknown), "error %v", err)
 			assert.Equal(t, tc.want, unknown.names)
-		})
-	}
-}
-
-func TestCheckKnownFields_UnknownNameOverSixtyFourRunes_IsCutToSixtyFour(t *testing.T) {
-	cases := []struct {
-		name string
-		body string
-		want string
-	}{
-		{"exactly 64 ascii characters stay whole", fmt.Sprintf(`{%q:1}`, strings.Repeat("a", 64)), strings.Repeat("a", 64)},
-		{"65 ascii characters are cut to 64", fmt.Sprintf(`{%q:1}`, strings.Repeat("a", 65)), strings.Repeat("a", 64)},
-		{"a hundred characters are cut to 64", fmt.Sprintf(`{%q:1}`, strings.Repeat("b", 100)), strings.Repeat("b", 64)},
-		{"64 two-byte runes stay whole", fmt.Sprintf(`{%q:1}`, strings.Repeat("é", 64)), strings.Repeat("é", 64)},
-		{"65 two-byte runes are cut at a rune boundary", fmt.Sprintf(`{%q:1}`, strings.Repeat("é", 65)), strings.Repeat("é", 64)},
-		{"the whole path counts, not only the last key", fmt.Sprintf(`{"leaf":{%q:1}}`, strings.Repeat("c", 70)), "leaf." + strings.Repeat("c", 59)},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := checkKnownFields([]byte(tc.body), &w6bTarget{})
-
-			var unknown *unknownFieldsError
-			require.True(t, errors.As(err, &unknown), "error %v", err)
-			assert.Equal(t, []string{tc.want}, unknown.names)
-			assert.LessOrEqual(t, len([]rune(unknown.names[0])), 64)
 		})
 	}
 }

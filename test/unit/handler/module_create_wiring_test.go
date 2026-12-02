@@ -388,7 +388,7 @@ func TestCreateModule_UnresolvedCall_Returns422AndWritesNothing(t *testing.T) {
 		params := createModuleWiringInvalidParams(t, prob)
 		require.Len(t, params, 1)
 		assert.Equal(t, "Call_Tenant", params[0]["field"])
-		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 		assert.Contains(t, params[0]["message"], "Process_Missing")
 	})
 
@@ -408,7 +408,7 @@ func TestCreateModule_UnresolvedCall_Returns422AndWritesNothing(t *testing.T) {
 		require.Len(t, params, 2)
 		assert.Equal(t, "Call_A", params[0]["field"])
 		assert.Equal(t, "Call_B", params[1]["field"])
-		for _, e := range bpmnErrorsOf(t, prob) {
+		for _, e := range findingsOf(t, prob) {
 			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", e["code"])
 		}
 	})
@@ -429,10 +429,8 @@ func TestCreateModule_CallIssuesFromTheCompiler_Returns422WithThoseIssues(t *tes
 	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 	params := createModuleWiringInvalidParams(t, prob)
 	require.Len(t, params, 2)
-	assert.Equal(t, map[string]any{"field": "Call_1", "message": "first call is malformed"}, params[0])
-	assert.Equal(t, map[string]any{"field": "Call_2", "message": "second call is malformed"}, params[1])
 	assert.Equal(t, []map[string]any{
-		{"element": "Call_1", "code": "CALL_ISSUE_ONE", "message": "first call is malformed"},
-		{"element": "Call_2", "code": "CALL_ISSUE_TWO", "message": "second call is malformed"},
-	}, bpmnErrorsOf(t, prob))
+		{"field": "Call_1", "code": "CALL_ISSUE_ONE", "message": "first call is malformed"},
+		{"field": "Call_2", "code": "CALL_ISSUE_TWO", "message": "second call is malformed"},
+	}, findingsOf(t, prob))
 }

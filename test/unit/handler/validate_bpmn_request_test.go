@@ -49,7 +49,7 @@ func TestValidateBPMN_UnreadableBody_Returns400(t *testing.T) {
 		{
 			name:       "trailing data after the JSON value",
 			body:       `{"bpmn_xml":"<definitions/>"} {"bpmn_xml":"<other/>"}`,
-			wantDetail: "The request body has data after its JSON value.",
+			wantDetail: "The request body has data after the JSON value.",
 		},
 		{
 			name:       "bpmn_xml of the wrong JSON type",

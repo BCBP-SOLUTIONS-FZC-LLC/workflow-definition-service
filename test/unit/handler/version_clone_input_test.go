@@ -151,7 +151,7 @@ func TestCloneVersion_MalformedBody_Returns400(t *testing.T) {
 		{
 			name:       "trailing data after the JSON value",
 			body:       `{"new_key":"k","new_name":"n"} {"new_key":"x"}`,
-			wantDetail: "The request body has data after its JSON value.",
+			wantDetail: "The request body has data after the JSON value.",
 		},
 		{
 			name:       "new_key as a number",

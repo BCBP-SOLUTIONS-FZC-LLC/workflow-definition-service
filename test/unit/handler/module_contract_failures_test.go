@@ -211,10 +211,10 @@ func TestGetModuleContract_CalledModuleCallsBackWithoutAPinnedVersion_Returns422
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	require.Len(t, params, 1)
 	param := params[0].(map[string]any)
-	bpmnErrs := bpmnErrorsOf(t, prob)
+	bpmnErrs := findingsOf(t, prob)
 	require.Len(t, bpmnErrs, 1)
 	assert.Equal(t, "CALLED_ELEMENT_CYCLE", bpmnErrs[0]["code"])
-	assert.Equal(t, "Ping_CallPong", bpmnErrs[0]["element"])
+	assert.Equal(t, "Ping_CallPong", bpmnErrs[0]["field"])
 	assert.Equal(t, "Ping_CallPong", param["field"])
 	assert.Contains(t, param["message"], `"Process_Pong"`)
 }

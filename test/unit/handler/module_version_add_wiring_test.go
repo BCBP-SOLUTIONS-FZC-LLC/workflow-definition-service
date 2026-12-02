@@ -134,7 +134,7 @@ func TestAddModuleVersion_RejectedRequest_Returns400AndAddsNothing(t *testing.T)
 			name:       "data after the JSON value",
 			request:    addModuleVersionWiringRawPost(`{"bpmn_xml":"<a/>"} {"bpmn_xml":"<b/>"}`),
 			wantCode:   "VALIDATION_FAILED",
-			wantDetail: "The request body has data after its JSON value.",
+			wantDetail: "The request body has data after the JSON value.",
 		},
 		{
 			name:       "bpmn_xml of the wrong JSON type",
@@ -208,7 +208,7 @@ func TestAddModuleVersion_CallToAnUnresolvableModule_Returns422AndAddsNothing(t 
 	params := addModuleVersionWiringParams(t, prob)
 	require.Len(t, params, 1)
 	assert.Equal(t, "Call_Missing", params[0]["field"])
-	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 	assert.Contains(t, params[0]["message"], "Process_Missing")
 }
 

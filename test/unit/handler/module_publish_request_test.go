@@ -145,12 +145,12 @@ func TestPublishModuleVersion_ValidationFindings_Returns422WithOneEntryPerFindin
 	params, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	require.Len(t, params, len(findings))
-	bpmnErrs := bpmnErrorsOf(t, prob)
+	bpmnErrs := findingsOf(t, prob)
 	require.Len(t, bpmnErrs, len(findings))
 	for i, f := range findings {
 		entry, _ := params[i].(map[string]any)
 		assert.Equal(t, f.NodeID, entry["field"])
 		assert.Equal(t, f.Message, entry["message"])
-		assert.Equal(t, map[string]any{"element": f.NodeID, "code": string(f.Code), "message": f.Message}, bpmnErrs[i])
+		assert.Equal(t, map[string]any{"field": f.NodeID, "code": string(f.Code), "message": f.Message}, bpmnErrs[i])
 	}
 }

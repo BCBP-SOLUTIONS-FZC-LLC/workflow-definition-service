@@ -72,7 +72,7 @@ func TestErrors_AnUnexpectedError_IsA500WithoutItsText(t *testing.T) {
 	assert.NotContains(t, w.Body.String(), "secret_table")
 }
 
-func TestErrors_BPMNValidation_CarriesEachElementsCodeInBpmnErrors(t *testing.T) {
+func TestErrors_BPMNValidation_CarriesEachElementsCodeInItsValidationError(t *testing.T) {
 	wf := &fakeWorkflowSvc{create: func(context.Context, uuid.UUID, uuid.UUID, string, string, string, string) (*domain.Workflow, *domain.WorkflowVersion, error) {
 		return nil, nil, &domain.ValidationFailedError{Errors: []domain.BPMNValidationError{
 			{Code: domain.BPMNErrCandidateGroupsEmpty, NodeID: "Task_1", Message: "missing role"},
@@ -87,13 +87,10 @@ func TestErrors_BPMNValidation_CarriesEachElementsCodeInBpmnErrors(t *testing.T)
 	p, raw := sharedProblem(t, w, http.StatusUnprocessableEntity)
 	assert.Equal(t, "BPMN_VALIDATION_FAILED", p.ErrorCode)
 	assert.ElementsMatch(t, []problem.FieldError{
-		{Field: "Task_1", Message: "missing role"},
-		{Field: "GW_1", Message: "no matching join"},
+		{Field: "Task_1", Message: "missing role", Code: "CANDIDATE_GROUPS_EMPTY"},
+		{Field: "GW_1", Message: "no matching join", Code: "UNMATCHED_GATEWAY"},
 	}, p.ValidationErrors)
-	assert.ElementsMatch(t, []any{
-		map[string]any{"element": "Task_1", "code": "CANDIDATE_GROUPS_EMPTY", "message": "missing role"},
-		map[string]any{"element": "GW_1", "code": "UNMATCHED_GATEWAY", "message": "no matching join"},
-	}, raw["bpmnErrors"])
+	assert.NotContains(t, raw, "bpmnErrors")
 }
 
 func TestErrors_ABodyThatIsNotJSON_IsTheSharedValidationFailedProblem(t *testing.T) {

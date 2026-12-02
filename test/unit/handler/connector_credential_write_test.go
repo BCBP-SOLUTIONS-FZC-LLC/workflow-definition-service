@@ -116,8 +116,8 @@ func TestWriteConnectorCredential_UnreadableBody_Returns400(t *testing.T) {
 		{name: "not json at all", body: `connector_type=send-email`, wantDetail: "The request body is not valid JSON."},
 		{name: "empty body", body: ``, wantDetail: "The request body is empty."},
 		{name: "whitespace only body", body: " \n\t ", wantDetail: "The request body is empty."},
-		{name: "second json object after the first", body: valid + `{"a":1}`, wantDetail: "The request body has data after its JSON value."},
-		{name: "garbage after the object", body: valid + ` garbage`, wantDetail: "The request body has data after its JSON value."},
+		{name: "second json object after the first", body: valid + `{"a":1}`, wantDetail: "The request body has data after the JSON value."},
+		{name: "garbage after the object", body: valid + ` garbage`, wantDetail: "The request body has data after the JSON value."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

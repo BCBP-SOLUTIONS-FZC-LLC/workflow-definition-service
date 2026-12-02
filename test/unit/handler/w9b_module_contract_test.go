@@ -49,7 +49,7 @@ func TestGetModuleContract_CallPinsAVersionThatIsNotPublished_Returns422NamingTh
 				"BPMN semantic or structural validation failed.", w9bContractPath())
 			params := w9bInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 			assert.Equal(t, "CA_Review", params[0]["field"])
 			assert.Contains(t, params[0]["message"], `"Process_Review" version 99`)
 		})
@@ -76,7 +76,7 @@ func TestGetModuleContract_TwoCallsToTheSameMissingModule_Returns422WithOneEntry
 	for _, p := range params {
 		assert.Contains(t, p["message"], `"Process_Missing"`)
 	}
-	for _, e := range bpmnErrorsOf(t, prob) {
+	for _, e := range findingsOf(t, prob) {
 		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", e["code"])
 	}
 }

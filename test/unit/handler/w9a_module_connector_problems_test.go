@@ -375,7 +375,7 @@ func TestCreateModule_CallNamesAModuleThatIsNotLiveForTheCaller_Returns422OnTheC
 			params := w9aInvalidParams(t, prob)
 			require.Len(t, params, 1)
 			assert.Equal(t, "Root_CallGone", params[0]["field"])
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 			assert.Contains(t, params[0]["message"], `"Process_Gone"`)
 			assert.Contains(t, params[0]["message"], "published, unarchived module")
 		})
@@ -397,7 +397,7 @@ func TestCreateModule_CallToTheModulesOwnProcessAtLatest_Returns422WithoutAnyLoo
 	params := w9aInvalidParams(t, prob)
 	require.Len(t, params, 1)
 	assert.Equal(t, "Self_Call", params[0]["field"])
-	assert.Equal(t, "CALLED_ELEMENT_CYCLE", bpmnErrorsOf(t, prob)[0]["code"])
+	assert.Equal(t, "CALLED_ELEMENT_CYCLE", findingsOf(t, prob)[0]["code"])
 	assert.Contains(t, params[0]["message"], `"Process_Self"`)
 	assert.Contains(t, params[0]["message"], "the module being saved")
 }
@@ -413,7 +413,7 @@ func TestCreateModule_ProcessThatCallsItselfInItsOwnDiagram_Returns422CalledElem
 	params := w9aInvalidParams(t, prob)
 	require.Len(t, params, 1)
 	assert.Equal(t, "Self_Call", params[0]["field"])
-	assert.Equal(t, "CALLED_ELEMENT_CYCLE", bpmnErrorsOf(t, prob)[0]["code"])
+	assert.Equal(t, "CALLED_ELEMENT_CYCLE", findingsOf(t, prob)[0]["code"])
 }
 
 func TestCreateModule_IssueInsideACalledModule_Returns422OnTheRootCallWithItsPath(t *testing.T) {
@@ -453,7 +453,7 @@ func TestCreateModule_IssueInsideACalledModule_Returns422OnTheRootCallWithItsPat
 			params := w9aInvalidParams(t, prob)
 			require.Len(t, params, 1)
 			assert.Equal(t, "Root_CallMid", params[0]["field"], "the issue is attributed to the call in the module being saved")
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 			reason, _ := params[0]["message"].(string)
 			assert.True(t, strings.HasPrefix(reason, tc.wantPrefix), "reason %q starts with %q", reason, tc.wantPrefix)
 			assert.Contains(t, reason, `"Process_Gone"`)
@@ -681,7 +681,7 @@ func TestGetModuleContract_CallNamesAModuleWithoutAPublishedVersion_Returns422On
 			params := w9aInvalidParams(t, prob)
 			require.Len(t, params, 1)
 			assert.Equal(t, "Root_CallGone", params[0]["field"])
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 			assert.Contains(t, params[0]["message"], `"Process_Gone"`)
 		})
 	}
@@ -703,7 +703,7 @@ func TestGetModuleContract_IssueInsideACalledModule_Returns422OnTheRootCallWithI
 	params := w9aInvalidParams(t, prob)
 	require.Len(t, params, 1)
 	assert.Equal(t, "Root_CallInner", params[0]["field"], "the issue is attributed to the root call, not to the call inside the module")
-	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 	reason, _ := params[0]["message"].(string)
 	assert.True(t, strings.HasPrefix(reason, `inside module "Process_Inner" version 2: `), "reason: %s", reason)
 	assert.Contains(t, reason, `"Process_Gone"`)

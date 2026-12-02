@@ -157,7 +157,7 @@ func TestCreateWorkflow_ModuleCallingAMissingModule_Returns422OnTheWorkflowsOwnC
 	params := w7dInvalidParams(t, prob)
 	require.NotEmpty(t, params)
 	assert.Equal(t, "CA_1", params[0]["field"], "the problem is reported on the call in the submitted workflow")
-	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 	assert.Equal(t,
 		`inside module "Process_Review" version 3: call names module "Process_Check", which is not a published, unarchived module this tenant can call`,
 		params[0]["message"])

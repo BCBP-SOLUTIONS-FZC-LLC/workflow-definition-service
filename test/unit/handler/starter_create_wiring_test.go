@@ -255,7 +255,7 @@ func TestStarterCreate_MalformedBody_Returns400(t *testing.T) {
 		{
 			name:       "data after the JSON value",
 			raw:        `{"name":"Review","bpmn_xml":"<bpmn/>"} {"name":"again"}`,
-			wantDetail: "The request body has data after its JSON value.",
+			wantDetail: "The request body has data after the JSON value.",
 		},
 		{
 			name:       "a field of the wrong type",
@@ -335,7 +335,7 @@ func TestStarterCreate_UnresolvedCall_Returns422AndStoresNothing(t *testing.T) {
 		params := starterCreateInvalidParams(t, prob)
 		require.Len(t, params, 1)
 		assert.Equal(t, "Call_1", params[0]["field"])
-		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 		assert.Contains(t, params[0]["message"], "Process_Missing")
 	})
 
@@ -352,7 +352,7 @@ func TestStarterCreate_UnresolvedCall_Returns422AndStoresNothing(t *testing.T) {
 		params := starterCreateInvalidParams(t, prob)
 		require.Len(t, params, 1)
 		assert.Equal(t, "Call_Tenant", params[0]["field"])
-		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 	})
 
 	t.Run("a called module that itself calls a missing module is reported on the starter's call", func(t *testing.T) {
@@ -377,7 +377,7 @@ func TestStarterCreate_UnresolvedCall_Returns422AndStoresNothing(t *testing.T) {
 		params := starterCreateInvalidParams(t, prob)
 		require.Len(t, params, 1)
 		assert.Equal(t, "Call_Root", params[0]["field"])
-		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 		assert.Contains(t, params[0]["message"], "Process_A")
 		assert.Contains(t, params[0]["message"], "Process_B")
 	})
@@ -396,7 +396,7 @@ func TestStarterCreate_UnresolvedCall_Returns422AndStoresNothing(t *testing.T) {
 		require.Len(t, params, 2)
 		assert.Equal(t, "Call_A", params[0]["field"])
 		assert.Equal(t, "Call_B", params[1]["field"])
-		for _, e := range bpmnErrorsOf(t, prob) {
+		for _, e := range findingsOf(t, prob) {
 			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", e["code"])
 		}
 	})
@@ -416,12 +416,10 @@ func TestStarterCreate_CallIssuesFromTheCompiler_Returns422WithThoseIssues(t *te
 	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 	params := starterCreateInvalidParams(t, prob)
 	require.Len(t, params, 2)
-	assert.Equal(t, map[string]any{"field": "Call_1", "message": "first call is malformed"}, params[0])
-	assert.Equal(t, map[string]any{"field": "Call_2", "message": "second call is malformed"}, params[1])
 	assert.Equal(t, []map[string]any{
-		{"element": "Call_1", "code": "CALL_ISSUE_ONE", "message": "first call is malformed"},
-		{"element": "Call_2", "code": "CALL_ISSUE_TWO", "message": "second call is malformed"},
-	}, bpmnErrorsOf(t, prob))
+		{"field": "Call_1", "code": "CALL_ISSUE_ONE", "message": "first call is malformed"},
+		{"field": "Call_2", "code": "CALL_ISSUE_TWO", "message": "second call is malformed"},
+	}, findingsOf(t, prob))
 }
 
 func TestStarterCreate_BlockingErrorBesideWarnings_Returns422(t *testing.T) {
@@ -439,7 +437,7 @@ func TestStarterCreate_BlockingErrorBesideWarnings_Returns422(t *testing.T) {
 	prob := decodeProblem(t, rec)
 	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 	var codes []any
-	for _, e := range bpmnErrorsOf(t, prob) {
+	for _, e := range findingsOf(t, prob) {
 		codes = append(codes, e["code"])
 	}
 	assert.Contains(t, codes, string(domain.BPMNErrNoStartEvent))

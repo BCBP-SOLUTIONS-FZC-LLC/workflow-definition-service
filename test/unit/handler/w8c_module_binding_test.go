@@ -71,7 +71,7 @@ func TestCreateModule_BodyIsNotUsableJSON_Returns400BadRequestProblemNamingNoFie
 		{"whitespace only", " \n\t ", "The request body is empty.", nil},
 		{"truncated JSON", `{"name": `, "The request body is not valid JSON.", nil},
 		{"text that is not JSON", `zzq_not_json`, "The request body is not valid JSON.", nil},
-		{"data after the JSON value", `{"name":"m","bpmn_xml":"<bpmn/>"} {}`, "The request body has data after its JSON value.", nil},
+		{"data after the JSON value", `{"name":"m","bpmn_xml":"<bpmn/>"} {}`, "The request body has data after the JSON value.", nil},
 		{
 			"a field of the wrong type",
 			`{"name":123,"bpmn_xml":"<bpmn/>"}`,

@@ -214,7 +214,7 @@ func TestW12aCreateWorkflow_CallNamingItsModuleBadly_Returns422OnTheCallWithoutA
 			params := w12aInvalidParams(t, prob)
 			require.Len(t, params, 1)
 			assert.Equal(t, "CA_1", params[0]["field"])
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 			assert.Contains(t, params[0]["message"], tc.wantReason)
 		})
 	}
@@ -253,7 +253,7 @@ func TestW12aPublishVersion_DraftCallNamingItsModuleBadly_Returns422OnTheCallAnd
 			params := w12aInvalidParams(t, prob)
 			require.Len(t, params, 1)
 			assert.Equal(t, "CA_1", params[0]["field"])
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
 			assert.Contains(t, params[0]["message"], tc.wantReason)
 		})
 	}
@@ -423,7 +423,7 @@ func TestW12aCreateWorkflow_NamespaceNotDeclared_Returns422MissingNamespaceAndSt
 			assert.Equal(t, "BPMN semantic or structural validation failed.", prob["detail"])
 			params := w12aInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, "MISSING_NAMESPACE", bpmnErrorsOf(t, prob)[0]["code"])
+			assert.Equal(t, "MISSING_NAMESPACE", findingsOf(t, prob)[0]["code"])
 			assert.Equal(t, "", params[0]["field"])
 			reason, _ := params[0]["message"].(string)
 			assert.Contains(t, reason, tc.wantNamed)
