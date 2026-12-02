@@ -19,7 +19,7 @@ services:
       retries: 10
 
   valkey:
-    image: valkey/valkey:8
+    image: valkey/valkey:9.2-alpine
     container_name: wf-definition-valkey
     ports:
       - "6379:6379"
@@ -30,7 +30,7 @@ services:
       retries: 10
 
   pgbouncer:
-    image: edoburu/pgbouncer:1.17.0
+    image: edoburu/pgbouncer:v1.26.1-p0
     container_name: wf-definition-pgbouncer
     environment:
       # Local dev values — single service only.

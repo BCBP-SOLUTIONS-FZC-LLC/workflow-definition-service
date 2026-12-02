@@ -5,7 +5,7 @@
 # does not exist fails. OASDIFF overrides the oasdiff binary.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 specs=(api/internal-openapi.yaml docs/swagger/openapi.yaml)
 base_ref="${CONTRACT_BASE_REF:-origin/main}"
 oasdiff="${OASDIFF:-$root/.tools/oasdiff}"

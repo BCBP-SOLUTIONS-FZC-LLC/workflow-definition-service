@@ -27,7 +27,7 @@
 #   psql     (brew install postgresql)
 #
 # Usage:
-#   ./scripts/smoke-test.sh
+#   .github/scripts/smoke-test.sh
 
 set -euo pipefail
 
