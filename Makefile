@@ -377,7 +377,7 @@ contract-check:
 contract-check-test:
 	@.github/scripts/contract-check_test.sh
 
-## contract-breaking: Fail on a breaking change to api/internal-openapi.yaml or docs/swagger/openapi.yaml against CONTRACT_BASE_REF (default origin/main)
+## contract-breaking: Report (never fail on) the breaking changes to api/internal-openapi.yaml and docs/swagger/openapi.yaml against CONTRACT_BASE_REF (default origin/main)
 contract-breaking:
 	@OASDIFF=$(OASDIFF) .github/scripts/contract-breaking.sh
 

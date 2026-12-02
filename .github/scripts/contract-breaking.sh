@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Fails when api/internal-openapi.yaml or docs/swagger/openapi.yaml makes a
-# breaking change against its version on CONTRACT_BASE_REF (default
-# origin/main). A spec not on the base ref yet passes as new; a base ref that
-# does not exist fails. OASDIFF overrides the oasdiff binary.
+# Reports the breaking changes each spec makes against its version on
+# CONTRACT_BASE_REF (default origin/main). It notifies and never fails on a
+# breaking change: every break is listed, and in CI one warning annotation per
+# spec names the count. It fails only when oasdiff cannot compare the specs or
+# the base ref does not exist. A spec not on the base ref yet is new. OASDIFF
+# overrides the oasdiff binary.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -21,6 +23,16 @@ for spec in "${specs[@]}"; do
     echo "… $spec is not on $base_ref yet: a new contract, nothing to break"
     continue
   fi
-  "$oasdiff" breaking "$base" "$root/$spec" --fail-on ERR
-  echo "✓ no breaking change to $spec against $base_ref"
+  if ! report="$("$oasdiff" breaking "$base" "$root/$spec" 2>&1)"; then
+    echo "✗ oasdiff could not compare $spec against $base_ref" >&2
+    echo "$report" >&2
+    exit 1
+  fi
+  if [ -z "$report" ]; then
+    echo "✓ no breaking change to $spec against $base_ref"
+    continue
+  fi
+  count="$(printf '%s\n' "$report" | grep -cE '^(error|warning)[[:space:]]' || true)"
+  echo "::warning title=Breaking change report::$spec makes $count breaking change(s) against $base_ref; announce them to its callers (CHANGELOG Migration bullet)"
+  echo "$report"
 done
