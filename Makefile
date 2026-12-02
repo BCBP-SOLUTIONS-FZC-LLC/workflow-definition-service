@@ -7,6 +7,11 @@ ifneq ($(wildcard .env),)
   export
 endif
 
+# Every go command runs the Go version go.mod names, whatever Go is installed (CI's setup-go
+# reads the same line), so local runs and CI build with one toolchain.
+GO_VERSION   := $(shell sed -n 's/^go //p' go.mod)
+export GOTOOLCHAIN := go$(GO_VERSION)
+
 SQLC_VERSION         := v1.31.1
 OASDIFF_VERSION      := v1.32.1
 MOCKGEN_VERSION      := v0.6.0

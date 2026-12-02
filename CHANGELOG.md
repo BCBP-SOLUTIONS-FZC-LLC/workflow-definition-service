@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies: platform-gincommon v2.7.0, platform-events v2.3.0 and workflow-connectors v2.4.0 (Go 1.26.11 and `golang.org/x/crypto` v0.59.0 security fixes in the libraries), and every third-party module at its latest minor, grpc 1.85 included. `go.mod` keeps one block of direct and one of indirect requirements: grpc, protobuf and zap are indirect (only gincommon and gin use them) and `go-playground/validator` is direct.
+
 ## [0.4.0] — 2026-11-30
 
 ### Changed
