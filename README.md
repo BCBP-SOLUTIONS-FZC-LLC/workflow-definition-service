@@ -201,7 +201,7 @@ make help
 | `make cover-html` | Open HTML coverage report |
 | `make cover-check` | Fail if coverage < 95% (postgres adapter + generated pkgs excluded) |
 | `make helm-check` | Lint the chart, render it with production settings, and require a prod render with no service addresses to fail |
-| `make contract-check` / `make contract-breaking` | Compare the checked-in copies of Execution's internal contracts with their source and fail on a breaking change to this service's own specs |
+| `make contract-check` / `make contract-breaking` | Compare the checked-in copies of Execution's internal contracts with their source, and report (never fail on) the breaking changes to this service's own specs |
 | `make design-sync-check` / `make design-sync-check-test` | Fail when a document kept both here and in the design repository differs (`DESIGN_DIR` reads a local checkout, otherwise `GH_TOKEN` reads `Haroon-BCBP/design`); the test runs the script against throwaway directories |
 | `make fmt-check` / `make lint` / `make arch-lint` | Formatting, lint, and Clean Architecture import-direction checks (read-only) |
 | `make fix` | Auto-fix formatting and lint issues |
@@ -380,7 +380,7 @@ tenantID, userID, ok := mustCtx(c) // reads the identity RequireIdentity stored
 - A stale draft save carries `current_record_version`; a plan quota refusal carries `plan_code`, `limit` and `current_count`; a module archive refused for its uses carries `uses`.
 - The `ProblemDetails` and `ValidationError` schemas of both OpenAPI documents are platform-gincommon's own copy; a contract test fails when they differ.
 
-A BPMN validation failure names each element in `validationErrors` and carries its validation code in the `bpmnErrors` extension:
+A BPMN validation failure names each element in `validationErrors`, with its validation code in `code`:
 
 ```json
 {
@@ -391,8 +391,7 @@ A BPMN validation failure names each element in `validationErrors` and carries i
   "instance": "/api/v1/workflows/abc/versions/xyz/publish",
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "errorCode": "BPMN_VALIDATION_FAILED",
-  "validationErrors": [{ "field": "Task_1", "message": "Cycle detected at task node" }],
-  "bpmnErrors": [{ "element": "Task_1", "code": "CYCLE_DETECTED", "message": "Cycle detected at task node" }]
+  "validationErrors": [{ "field": "Task_1", "message": "Cycle detected at task node", "code": "CYCLE_DETECTED" }]
 }
 ```
 
@@ -422,13 +421,13 @@ A BPMN validation failure names each element in `validationErrors` and carries i
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Request carries a body whose `Content-Type` is not `application/json` |
 | `PLAN_QUOTA_EXCEEDED` | 403 | Tenant has reached the maximum number of workflow templates for their plan |
 | `ASSIGNEE_INELIGIBLE` | 422 | A default assignee no longer has the required department/role membership |
-| `BPMN_VALIDATION_FAILED` | 422 | BPMN structural or semantic validation failed; see `validationErrors` and `bpmnErrors` |
+| `BPMN_VALIDATION_FAILED` | 422 | BPMN structural or semantic validation failed; see `validationErrors` and its `code` |
 | `INVALID_INPUT` | 422 (400 for page and limit ranges and for connector credential and alias input) | A request field exceeds its maximum length, a page or limit is out of range, or a connector credential or alias field is invalid |
 | `UPSTREAM_UNAVAILABLE` | 503 | A dependency is unavailable (the database, Valkey, OpenBao, the Execution Service, Org & Membership, the plan catalog or Entitlements), or a call was cut short by the 30-second request deadline |
 | `EVENT_DECODE_FAILED` | 502 | An internal event could not be decoded (internal event route only) |
 | `INTERNAL_ERROR` | 500 | Unexpected server error |
 
-**BPMN status split:** a document that **cannot be parsed** returns **400 `INVALID_BPMN_XML`**; a document that parses but **fails validation** (structural/semantic, including `MISSING_NAMESPACE` and `REJECTED_ELEMENT`) returns **422 `BPMN_VALIDATION_FAILED`** with per-element `validationErrors` and `bpmnErrors`. Forbidden `DOCTYPE`/entity or XML-bomb input returns the **same** generic `400 INVALID_BPMN_XML` (so a probe is not confirmed) and is additionally recorded in an internal security log.
+**BPMN status split:** a document that **cannot be parsed** returns **400 `INVALID_BPMN_XML`**; a document that parses but **fails validation** (structural/semantic, including `MISSING_NAMESPACE` and `REJECTED_ELEMENT`) returns **422 `BPMN_VALIDATION_FAILED`** with per-element `validationErrors` carrying each code. Forbidden `DOCTYPE`/entity or XML-bomb input returns the **same** generic `400 INVALID_BPMN_XML` (so a probe is not confirmed) and is additionally recorded in an internal security log.
 
 ### Internal API
 
@@ -447,7 +446,7 @@ curl -s -H "x-user-id: iam-system" -H "x-tenant-roles: iam-system" \
 
 This service calls the Execution Service's internal API the same way, sending the same identity headers plus `x-tenant-id`: its active-instances read guards archive, and its pause-tasks call follows a membership revocation. A byte-identical copy of the Execution Service's spec lives in `api/contracts/`, and the client's tests hold every request to it.
 
-**Contract gates.** `make contract-breaking` refuses a breaking change to `api/internal-openapi.yaml` against `origin/main` (oasdiff; part of `make check`). `make contract-check` refuses a copy in `api/contracts/` that differs from its source: the Execution Service's branch named like the branch under test if it has one, otherwise its `main` (`CONTRACT_SRC_REF` picks another ref, `CONTRACT_SRC_DIR=../execution_service` reads a local checkout). Both run in CI.
+**Contract checks.** `make contract-breaking` lists every breaking change to `api/internal-openapi.yaml` and `docs/swagger/openapi.yaml` against `origin/main` (oasdiff; part of `make check`) as a warning to announce to callers, and never fails on one. `make contract-check` refuses a copy in `api/contracts/` that differs from its source: the Execution Service's branch named like the branch under test if it has one, otherwise its `main` (`CONTRACT_SRC_REF` picks another ref, `CONTRACT_SRC_DIR=../execution_service` reads a local checkout). Both run in CI.
 
 ---
 
@@ -595,7 +594,7 @@ See [ARCHITECTURE.md § BPMN Compiler](ARCHITECTURE.md#bpmn-compiler) for the fu
 | Database | PostgreSQL 18 · pgx/v5 · sqlc · golang-migrate · `platform-pgcommon` (pool & RLS) |
 | Cache / locks | Valkey 9 · go-redis/v9 |
 | Events | None published, no outbox. Inbound: HTTP `POST /api/v1/internal/events` from the shared workflow-events consumer |
-| Contracts | OpenAPI 3 · kin-openapi (tests) · oasdiff (breaking-change gate) |
+| Contracts | OpenAPI 3 · kin-openapi (tests) · oasdiff (breaking-change report) |
 | Observability | OTel traces · Prometheus metrics · Zap structured logs |
 | Testing | GoMock · race detector · `testcontainers-go` (integration) |
 

@@ -620,7 +620,7 @@ Domain sentinels defined in `internal/core/domain/errors.go`, mapped to HTTP res
 | `ErrStructuralDivergence` | 409 | `STRUCTURAL_DIVERGENCE` | Breaking schema change vs active version; use `force_publish_structural` to override |
 | `ErrIdempotencyKeyReplay` | 409 | `IDEMPOTENCY_KEY_REPLAY` | Duplicate Idempotency-Key with different payload |
 | `ErrAssigneeIneligible` | 422 | `ASSIGNEE_INELIGIBLE` | Assignee left required department role |
-| `*ValidationFailedError` | 422 | `BPMN_VALIDATION_FAILED` | Structural/semantic BPMN errors; `validationErrors` names each element and the `bpmnErrors` extension carries its code |
+| `*ValidationFailedError` | 422 | `BPMN_VALIDATION_FAILED` | Structural/semantic BPMN errors; `validationErrors` names each element with its BPMN error code in `code` |
 | `ErrUpstreamUnavailable` | 503 | `UPSTREAM_UNAVAILABLE` | A dependency is unavailable (database, Valkey, OpenBao, Execution Service, Org & Membership, plan catalog, Entitlements), or a call was cut short by the 30-second request deadline |
 | any other | 500 | `INTERNAL_ERROR` | |
 

@@ -50,7 +50,7 @@ Every error is platform-gincommon's shared RFC 9457 problem (`application/proble
 | `MODULE_PROCESS_ID_CONFLICT` | 409 | A new module's process id is already used by a module the caller can call, or a new module version changes its module's process id |
 | `MODULE_IN_USE` | 409 | Archiving a module while a published workflow version or a workflow draft of the caller's tenant uses it; the problem body lists them under `uses` |
 | `ASSIGNEE_INELIGIBLE` | 422 | Default assignee failed the Org & Membership eligibility check |
-| `BPMN_VALIDATION_FAILED` | 422 | Structural/semantic BPMN validation failed: `validationErrors` names each element, and the `bpmnErrors` extension carries `{element, code, message}` per finding |
+| `BPMN_VALIDATION_FAILED` | 422 | Structural/semantic BPMN validation failed: `validationErrors` names each element as `{field, message, code}`, `code` being the BPMN error code |
 | `INVALID_INPUT` | 422 (400 for page and limit ranges and for connector credential and alias input) | Request field(s) exceed maximum length, a page or limit is out of range, or a connector credential or alias field is invalid |
 | `PAYLOAD_TOO_LARGE` | 413 | Request body exceeds the 10 MiB limit |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Non-JSON body on `/api/v1` |
@@ -60,4 +60,4 @@ Every error is platform-gincommon's shared RFC 9457 problem (`application/proble
 
 The library also writes a recovered panic (500), its own identity refusals (401) and the request deadline answer (503 `REQUEST_TIMEOUT`) in the same format.
 
-BPMN-specific validation error codes (`REJECTED_ELEMENT`, `CYCLE_DETECTED`, `UNGUARDED_LOOP`, etc., carried in `bpmnErrors` on a `BPMN_VALIDATION_FAILED` response) are listed in `.claude/bpmn-compiler.md`, not duplicated here.
+BPMN-specific validation error codes (`REJECTED_ELEMENT`, `CYCLE_DETECTED`, `UNGUARDED_LOOP`, etc., carried in `validationErrors[].code` on a `BPMN_VALIDATION_FAILED` response) are listed in `.claude/bpmn-compiler.md`, not duplicated here.

@@ -20,7 +20,7 @@ Documents and what each must stay true about:
 
 1. **Counts and names.** Route counts, table lists, ports, environment-variable names and defaults, Makefile target names, package paths and pinned library versions agree across documents and with the code. Grep for the old name of anything the diff renamed or removed.
 2. **The documentation checklist.** For each kind of change in the diff, every document `CONTRIBUTING.md`'s checklist names was updated.
-3. **Examples still run.** A command, `curl` call or JSON snippet matches the current flags, headers, field names and error format (`errorCode`, `validationErrors`, `traceId`, `bpmnErrors`).
+3. **Examples still run.** A command, `curl` call or JSON snippet matches the current flags, headers, field names and error format (`errorCode`, `validationErrors` with its `code`, `traceId`).
 4. **No stale state.** A document that describes a state that no longer exists (a removed package, the old error envelope, a deleted target, a removed outbox) is a finding. `.claude/CLAUDE.md` carries guidance only.
 5. **Release hygiene.** A visible change has a CHANGELOG entry; version and image statements in `VERSIONING.md` match `deploy/helm/Chart.yaml` and `release.yml`.
 

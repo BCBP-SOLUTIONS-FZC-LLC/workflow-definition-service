@@ -13,7 +13,7 @@ Run `make help` for all targets, or see [README.md](../README.md) for the setup 
 ## Critical Rules — Never Break These
 
 - **Logs, metrics and traces go through `platform-gincommon` only; every database connection, setting and operation through `platform-pgcommon` only; every event type, envelope and dedup through `platform-events` only.** Collectors are built in `internal/observability` with gincommon constructors; `make metrics-lint`, `make platform-guards` and depguard enforce it.
-- **Every HTTP error is platform-gincommon's shared RFC 9457 problem**, written by `gincommon.AbortWithProblem` from `handler/errors.go`. No hand-written error body, struct or middleware. Codes and titles live in `handler/codes.go`; per-element BPMN codes travel in the `bpmnErrors` extension.
+- **Every HTTP error is platform-gincommon's shared RFC 9457 problem**, written by `gincommon.AbortWithProblem` from `handler/errors.go`. No hand-written error body, struct or middleware. Codes and titles live in `handler/codes.go`; per-element BPMN codes travel in `validationErrors[].code`.
 - **Never add a `replace` directive** pointing at a local path in `go.mod`, and never import from `./platform-libs/` (a gitignored read-only reference copy, like `.design/`).
 - **A request field interpolated into an external resource path** (a secrets-store path, a connector alias path, any hierarchy) is checked against an allowlist or a closed set before it touches the path.
 - Treat every route and event change as a contract change: specs, code and the Execution Service's copy change together (`make contract-breaking`, `make contract-check`).
