@@ -20,7 +20,7 @@ type restAliasResp struct {
 func (h *Handler) ListConnectorAliases(c *gin.Context) {
 	rest, err := h.connectors.ListAliases(c.Request.Context())
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -57,7 +57,7 @@ func (h *Handler) WriteConnectorRestAlias(c *gin.Context) {
 		Timeout:      millisOrDefault(req.TimeoutMs),
 	})
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -66,7 +66,7 @@ func (h *Handler) WriteConnectorRestAlias(c *gin.Context) {
 func (h *Handler) DeleteConnectorRestAlias(c *gin.Context) {
 	deleted, err := h.connectors.DeleteRestAlias(c.Request.Context(), c.Param("alias"))
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	if !deleted {

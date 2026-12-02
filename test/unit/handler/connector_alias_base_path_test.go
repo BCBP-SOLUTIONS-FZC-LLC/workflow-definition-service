@@ -39,7 +39,7 @@ func TestWriteConnectorRestAlias_RealService_BasePath(t *testing.T) {
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			if tc.wantStatus == http.StatusBadRequest {
-				assert.Equal(t, "INVALID_INPUT", decodeProblem(t, w)["code"])
+				assert.Equal(t, "INVALID_INPUT", decodeProblem(t, w)["errorCode"])
 			}
 		})
 	}
@@ -72,7 +72,7 @@ func TestWriteConnectorRestAlias_RealService_PathTemplate(t *testing.T) {
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			if tc.wantStatus == http.StatusBadRequest {
-				assert.Equal(t, "INVALID_INPUT", decodeProblem(t, w)["code"])
+				assert.Equal(t, "INVALID_INPUT", decodeProblem(t, w)["errorCode"])
 			}
 		})
 	}

@@ -100,8 +100,8 @@ func TestInternalCompiledPlan_VersionCachedOnlyForAnotherTenant_MissesTheCacheAn
 
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "https://api.workflow.platform/errors/not-found", prob["type"])
-	assert.Equal(t, "NOT_FOUND", prob["code"])
+	assert.Equal(t, "https://errors.company.com/platform/not-found", prob["type"])
+	assert.Equal(t, "NOT_FOUND", prob["errorCode"])
 	assert.Equal(t, append(readsAfterFirst, otherTenant), versions.reads(), "the other tenant's request went to the store, once, after missing the cache")
 	lookup := cache.getKeys[len(cache.getKeys)-1]
 	assert.NotEqual(t, ownerKey, lookup, "the other tenant must not look up the owner's entry")

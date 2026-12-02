@@ -54,8 +54,8 @@ func TestPlanQuotaRefusal_AnswersWithAFixedSentenceAndTheLimitAndCount(t *testin
 
 			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 			problem := decodeProblem(t, w)
-			assert.Equal(t, "PLAN_QUOTA_EXCEEDED", problem["code"])
-			assert.Equal(t, "https://api.workflow.platform/errors/forbidden", problem["type"])
+			assert.Equal(t, "PLAN_QUOTA_EXCEEDED", problem["errorCode"])
+			assert.Equal(t, "https://errors.company.com/definition/plan-quota-exceeded", problem["type"])
 			assert.Equal(t, "Plan Quota Exceeded", problem["title"])
 			assert.Equal(t, planQuotaDetail, problem["detail"])
 			assert.Equal(t, "starter", problem["plan_code"])

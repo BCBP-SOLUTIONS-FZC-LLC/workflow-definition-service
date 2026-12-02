@@ -193,5 +193,5 @@ func TestRouter_AnUnroutedPathIsAProblemDocument(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
-	assert.Contains(t, w.Body.String(), `"code":"NOT_FOUND"`)
+	assert.Contains(t, w.Body.String(), `"errorCode":"ROUTE_NOT_FOUND"`)
 }

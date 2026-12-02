@@ -182,7 +182,7 @@ type w9cProblem struct {
 	Status   int    `json:"status"`
 	Detail   string `json:"detail"`
 	Instance string `json:"instance"`
-	Code     string `json:"code"`
+	Code     string `json:"errorCode"`
 }
 
 func w9cDecodeProblem(t *testing.T, rec *httptest.ResponseRecorder) w9cProblem {
@@ -224,7 +224,7 @@ func TestModuleAddVersion_HTTP_AnotherTenantsModuleIsNotFoundAndNoVersionIsAdded
 
 		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 		p := w9cDecodeProblem(t, rec)
-		assert.Equal(t, "https://api.workflow.platform/errors/not-found", p.Type)
+		assert.Equal(t, "https://errors.company.com/platform/not-found", p.Type)
 		assert.Equal(t, http.StatusNotFound, p.Status)
 		assert.Equal(t, "NOT_FOUND", p.Code)
 		assert.Equal(t, "resource not found", p.Detail)
@@ -329,7 +329,7 @@ func TestModulePublish_HTTP_ActivePointerUpdateFailure_RollsBackThePublishedVers
 				return w9cRedirectedPointer{module: uuid.New(), version: &draft}
 			},
 			wantStatus: http.StatusNotFound,
-			wantType:   "https://api.workflow.platform/errors/not-found",
+			wantType:   "https://errors.company.com/platform/not-found",
 			wantCode:   "NOT_FOUND",
 			wantDetail: "resource not found",
 		},
@@ -339,7 +339,7 @@ func TestModulePublish_HTTP_ActivePointerUpdateFailure_RollsBackThePublishedVers
 				return w9cRedirectedPointer{module: moduleID, version: &other}
 			},
 			wantStatus: http.StatusConflict,
-			wantType:   "https://api.workflow.platform/errors/conflict",
+			wantType:   "https://errors.company.com/definition/invalid-version-status",
 			wantCode:   "INVALID_VERSION_STATUS",
 			wantDetail: "workflow version is not in PUBLISHED status",
 		},

@@ -15,7 +15,7 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/domain"
 )
 
-const w9bTypeNotFound = "https://api.workflow.platform/errors/not-found"
+const w9bTypeNotFound = "https://errors.company.com/platform/not-found"
 
 func w9bAddVersionBody(xml string) map[string]any {
 	if xml == "" {
@@ -81,13 +81,14 @@ func TestAddModuleVersion_ValidationFindings_Returns422ListingOnlyTheBlockingOne
 
 	rec := do(w.router, adminReq(http.MethodPost, w8dAddVersionPath(), w9bAddVersionBody("<bad/>")))
 
-	prob := w8cAssertProblem(t, rec, http.StatusUnprocessableEntity,
-		"https://api.workflow.platform/errors/validation-failed", "BPMN_VALIDATION_FAILED",
+	prob := w8cAssertProblem(t, rec, http.StatusUnprocessableEntity, wantProblemType("BPMN_VALIDATION_FAILED"), "BPMN_VALIDATION_FAILED",
 		"BPMN semantic or structural validation failed.", w8dAddVersionPath())
 	params := addModuleVersionWiringParams(t, prob)
 	require.Len(t, params, 2, "the warning is not listed")
-	assert.Equal(t, map[string]any{"name": "Process_1", "reason": "zzq no start", "code": string(domain.BPMNErrNoStartEvent)}, params[0])
-	assert.Equal(t, map[string]any{"name": "GW_1", "reason": "zzq gateway", "code": string(domain.BPMNErrUnmatchedGateway)}, params[1])
+	assertBPMNFindings(t, prob, []map[string]any{
+		{"field": "Process_1", "message": "zzq no start", "code": string(domain.BPMNErrNoStartEvent)},
+		{"field": "GW_1", "message": "zzq gateway", "code": string(domain.BPMNErrUnmatchedGateway)},
+	})
 	assert.Empty(t, w.log.errorLines("request failed"), "findings are not a server failure")
 	assert.Empty(t, w.log.infoLines("module version added"))
 }
@@ -101,7 +102,7 @@ func TestAddModuleVersion_ActiveVersionRowIsMissing_Returns404AndAddsNothing(t *
 
 	rec := do(w.router, adminReq(http.MethodPost, w8dAddVersionPath(), w9bAddVersionBody("<explicit/>")))
 
-	w8cAssertProblem(t, rec, http.StatusNotFound, w9bTypeNotFound, "NOT_FOUND", "resource not found", w8dAddVersionPath())
+	w8cAssertProblem(t, rec, http.StatusNotFound, wantProblemType("NOT_FOUND"), "NOT_FOUND", "resource not found", w8dAddVersionPath())
 	assert.Empty(t, w.log.errorLines("request failed"), "a missing record is not a server failure")
 	assert.Empty(t, w.log.infoLines("module version added"))
 }
@@ -116,14 +117,9 @@ func TestAddModuleVersion_InsertFailsUnexpectedly_Returns500WithoutLeakingTheCau
 
 	rec := do(w.router, adminReq(http.MethodPost, w8dAddVersionPath(), w9bAddVersionBody("<x/>")))
 
-	w8cAssertProblem(t, rec, http.StatusInternalServerError, w9bTypeInternal, "INTERNAL_ERROR", w8dDetailInternal, w8dAddVersionPath())
+	w8cAssertProblem(t, rec, http.StatusInternalServerError, wantProblemType("INTERNAL_ERROR"), "INTERNAL_ERROR", w8dDetailInternal, w8dAddVersionPath())
 	assert.NotContains(t, rec.Body.String(), leaked)
-	logged := w.log.errorLines("request failed")
-	require.Len(t, logged, 1)
-	assert.EqualValues(t, http.StatusInternalServerError, logged[0].fields["status"])
-	assert.Equal(t, testTenantID.String(), logged[0].fields["tenant_id"])
-	assert.Equal(t, testUserID.String(), logged[0].fields["user_id"])
-	assert.Contains(t, logged[0].fields["error"], leaked)
+	requireOneAttachedCause(t, rec, leaked)
 	assert.Empty(t, w.log.infoLines("module version added"), "no success is logged for a failed insert")
 }
 
@@ -159,10 +155,12 @@ func TestAddModuleVersion_SecondActiveVersionReadFails_ReturnsTheMappedProblem(t
 
 			rec := do(w.router, adminReq(http.MethodPost, w8dAddVersionPath(), w9bAddVersionBody("")))
 
-			w8cAssertProblem(t, rec, tc.wantStatus, tc.wantType, tc.wantCode, tc.wantDetail, w8dAddVersionPath())
+			w8cAssertProblem(t, rec, tc.wantStatus, wantProblemType(tc.wantCode), tc.wantCode, tc.wantDetail, w8dAddVersionPath())
 			assert.NotContains(t, rec.Body.String(), leaked)
 			assert.NotContains(t, rec.Body.String(), "connection refused")
-			assert.Len(t, w.log.errorLines("request failed"), tc.wantLogged)
+			if tc.wantLogged > 0 {
+				requireOneAttachedCause(t, rec, tc.err.Error())
+			}
 			assert.Empty(t, w.log.infoLines("module version added"))
 		})
 	}
@@ -180,12 +178,8 @@ func TestAddModuleVersion_ModuleValidatorFails_Returns500WithoutLeakingTheCause(
 
 	rec := do(w.router, adminReq(http.MethodPost, w8dAddVersionPath(), w9bAddVersionBody("<x/>")))
 
-	w8cAssertProblem(t, rec, http.StatusInternalServerError, w9bTypeInternal, "INTERNAL_ERROR", w8dDetailInternal, w8dAddVersionPath())
+	w8cAssertProblem(t, rec, http.StatusInternalServerError, wantProblemType("INTERNAL_ERROR"), "INTERNAL_ERROR", w8dDetailInternal, w8dAddVersionPath())
 	assert.NotContains(t, rec.Body.String(), leaked)
-	logged := w.log.errorLines("request failed")
-	require.Len(t, logged, 1)
-	assert.EqualValues(t, http.StatusInternalServerError, logged[0].fields["status"])
-	assert.Equal(t, "INTERNAL_ERROR", logged[0].fields["code"])
-	assert.Contains(t, logged[0].fields["error"], leaked)
+	requireOneAttachedCause(t, rec, leaked)
 	assert.Empty(t, w.log.infoLines("module version added"))
 }

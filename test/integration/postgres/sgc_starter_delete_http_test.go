@@ -123,7 +123,7 @@ func TestStarterDelete_TenantAdminDeletesOwnTenantStarter_RemovesRowAndLogsIt(t 
 	require.Equal(t, http.StatusNotFound, get.Code, get.Body.String())
 	var problem map[string]any
 	require.NoError(t, json.Unmarshal(get.Body.Bytes(), &problem))
-	assert.Equal(t, "NOT_FOUND", problem["code"])
+	assert.Equal(t, "NOT_FOUND", problem["errorCode"])
 
 	lines := log.lines("starter deleted")
 	require.Len(t, lines, 1)
@@ -149,7 +149,7 @@ func TestStarterDelete_OtherTenantsStarter_IsNotFoundAndKeepsTheRow(t *testing.T
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	var problem map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
-	assert.Equal(t, "NOT_FOUND", problem["code"])
+	assert.Equal(t, "NOT_FOUND", problem["errorCode"])
 	assert.Equal(t, 1, sgCStarterRows(t, superPool, foreignID))
 	assert.Empty(t, log.lines("starter deleted"))
 

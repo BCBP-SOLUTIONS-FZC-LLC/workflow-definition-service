@@ -38,8 +38,8 @@ func TestGetWorkflow_BadIDAndBadVersionsLimit_Returns400BadRequest(t *testing.T)
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.NotContains(t, prob, "invalid_params")
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
+			assert.NotContains(t, prob, "validationErrors")
 			assert.False(t, called)
 		})
 	}

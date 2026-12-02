@@ -34,5 +34,5 @@ func TestPromoteVersionHTTP_FirstActivationOnAPlanMissingFromAReadableTable_Answ
 	assert.Equal(t, w7bDetailUnavailable, p.Detail)
 	assert.NotContains(t, w.Body.String(), "zzq_unknown", "the plan code stays out of the response")
 	assert.Empty(t, f.outcomes(), "no transaction is opened, so no active version is written")
-	w7bRequireOneErrorLog(t, f.log, http.StatusServiceUnavailable, "UPSTREAM_UNAVAILABLE", w7bVersionPath("promote"), `plan "zzq_unknown" is not in the plan table`)
+	requireOneAttachedCause(t, w, `plan "zzq_unknown" is not in the plan table`)
 }

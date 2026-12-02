@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	w7aProblemBase = "https://api.workflow.platform/errors/"
+	w7aProblemBase = "https://errors.company.com/"
 	w7aStoredPlan  = `{"main_plan":"w7a-main","plans":[{"name":"w7a-main"}],"schema_version":1}`
 )
 
@@ -145,8 +145,8 @@ func TestCompiledPlanHTTP_UnknownVersion_Returns404NamingTheVersionAndCachesNoth
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 	body := w7aDecode(t, w)
-	assert.Equal(t, w7aProblemBase+"not-found", body["type"])
-	assert.Equal(t, "NOT_FOUND", body["code"])
+	assert.Equal(t, w7aProblemBase+"platform/not-found", body["type"])
+	assert.Equal(t, "NOT_FOUND", body["errorCode"])
 	assert.Contains(t, body["detail"], "resource not found")
 	assert.Zero(t, cache.sets)
 	assert.Empty(t, cache.store)
@@ -165,8 +165,8 @@ func TestCompiledPlanHTTP_DatabaseUnreachableOnACacheMiss_Returns503(t *testing.
 	require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 	body := w7aDecode(t, w)
-	assert.Equal(t, w7aProblemBase+"service-unavailable", body["type"])
-	assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["code"])
+	assert.Equal(t, w7aProblemBase+"definition/upstream-unavailable", body["type"])
+	assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["errorCode"])
 	assert.Equal(t, "an upstream dependency is temporarily unavailable", body["detail"])
 	assert.Zero(t, cache.sets)
 }
@@ -202,8 +202,8 @@ func TestVersionGetHTTP_QueryCancelledOrDatabaseUnreachable_Returns503(t *testin
 		require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 		assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 		body := w7aDecode(t, w)
-		assert.Equal(t, w7aProblemBase+"service-unavailable", body["type"])
-		assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["code"])
+		assert.Equal(t, w7aProblemBase+"definition/upstream-unavailable", body["type"])
+		assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["errorCode"])
 	}
 
 	t.Run("the request is cancelled before the query", func(t *testing.T) {

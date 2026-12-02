@@ -30,7 +30,7 @@ func TestConnectorAliasDelete_AliasDiffersOnlyByCase_IsNotFoundAndKeepsTheStored
 	require.Equal(t, http.StatusNotFound, upper.Code, upper.Body.String())
 	var prob map[string]any
 	require.NoError(t, json.Unmarshal(upper.Body.Bytes(), &prob))
-	assert.Equal(t, "NOT_FOUND", prob["code"])
+	assert.Equal(t, "NOT_FOUND", prob["errorCode"])
 	assert.Equal(t, "alias not found", prob["detail"])
 
 	listed, err := postgres.NewConnectorAliasRepo(pool).ListRest(t.Context())

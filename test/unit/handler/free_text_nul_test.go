@@ -111,12 +111,12 @@ func withField(body map[string]any, field string, value any) map[string]any {
 }
 
 type nulProblem struct {
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	Detail        string `json:"detail"`
 	InvalidParams []struct {
-		Name   string `json:"name"`
-		Reason string `json:"reason"`
-	} `json:"invalid_params"`
+		Name   string `json:"field"`
+		Reason string `json:"message"`
+	} `json:"validationErrors"`
 }
 
 func decodeNulProblem(t *testing.T, body []byte) nulProblem {

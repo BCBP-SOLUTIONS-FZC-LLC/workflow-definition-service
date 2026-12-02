@@ -143,7 +143,7 @@ func TestListModules_HTTP_TheCountQueryIsRefusedByTheDatabase_Is500WithoutTheCau
 		p := w10bDecodeProblem(t, rec)
 		assert.Equal(t, w10bProblemInternal, p.Type)
 		assert.Equal(t, "INTERNAL_ERROR", p.Code)
-		assert.Equal(t, "an unexpected error occurred", p.Detail)
+		assert.Empty(t, p.Detail, "a 500 carries no detail")
 		assert.NotContains(t, rec.Body.String(), "permission denied")
 		assert.NotContains(t, rec.Body.String(), "workflow_module")
 		assert.NotContains(t, rec.Body.String(), "list modules")
@@ -306,7 +306,7 @@ func TestCreateModule_HTTP_TwoCreatesOfOneProcessID_OneIsCreatedAndTheOtherIsACo
 
 		require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 		p := w10bDecodeProblem(t, rec)
-		assert.Equal(t, w10bProblemConflict, p.Type)
+		assert.Equal(t, "https://errors.company.com/definition/module-process-id-conflict", p.Type)
 		assert.Equal(t, "MODULE_PROCESS_ID_CONFLICT", p.Code)
 		assert.Equal(t, domain.ErrModuleProcessIDTaken.Error(), p.Detail)
 		assert.Equal(t, "/api/v1/modules", p.Instance)
@@ -423,7 +423,7 @@ func TestPublishModuleVersion_HTTP_TheDraftIsPublishedByAnotherRequestAfterTheSe
 
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	p := w10bDecodeProblem(t, rec)
-	assert.Equal(t, w10bProblemConflict, p.Type)
+	assert.Equal(t, "https://errors.company.com/definition/invalid-version-status", p.Type)
 	assert.Equal(t, http.StatusConflict, p.Status)
 	assert.Equal(t, "INVALID_VERSION_STATUS", p.Code)
 	assert.Equal(t, domain.ErrVersionNotDraft.Error(), p.Detail)
@@ -488,7 +488,7 @@ func TestArchiveModule_HTTP_TheActiveVersionIsNotPublished_Is409AndNothingChange
 
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	p := w10bDecodeProblem(t, rec)
-	assert.Equal(t, w10bProblemConflict, p.Type)
+	assert.Equal(t, "https://errors.company.com/definition/invalid-version-status", p.Type)
 	assert.Equal(t, http.StatusConflict, p.Status)
 	assert.Equal(t, "INVALID_VERSION_STATUS", p.Code)
 	assert.Equal(t, domain.ErrVersionNotPublished.Error(), p.Detail)

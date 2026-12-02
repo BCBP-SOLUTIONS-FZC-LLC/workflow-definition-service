@@ -37,5 +37,5 @@ func TestDraftRoutes_RealService_DiscardRepeated_AnswersNotFoundWithDraftNotFoun
 
 	require.Equal(t, http.StatusNoContent, first.Code, first.Body.String())
 	require.Equal(t, http.StatusNotFound, second.Code, second.Body.String())
-	assert.Equal(t, "DRAFT_NOT_FOUND", decodeProblem(t, second)["code"])
+	assert.Equal(t, "DRAFT_NOT_FOUND", decodeProblem(t, second)["errorCode"])
 }

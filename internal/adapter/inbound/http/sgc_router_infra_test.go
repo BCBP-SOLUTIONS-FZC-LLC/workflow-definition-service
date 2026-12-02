@@ -78,12 +78,12 @@ func TestRouter_UnroutedPath_ProblemBodyCarriesTypeTitleDetailAndInstance(t *tes
 			assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 			var body map[string]any
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-			assert.Equal(t, "https://api.workflow.platform/errors/not-found", body["type"])
-			assert.Equal(t, "Resource Not Found", body["title"])
+			assert.Equal(t, "https://errors.company.com/platform/not-found", body["type"])
+			assert.Equal(t, "Not Found", body["title"])
 			assert.EqualValues(t, http.StatusNotFound, body["status"])
-			assert.Equal(t, "no route matches this method and path", body["detail"])
+			assert.Equal(t, "No route matches the request path.", body["detail"])
 			assert.Equal(t, tc.wantInstance, body["instance"])
-			assert.Equal(t, "NOT_FOUND", body["code"])
+			assert.Equal(t, "ROUTE_NOT_FOUND", body["errorCode"])
 		})
 	}
 }
@@ -153,8 +153,8 @@ func TestRouter_DeleteAliasWithEncodedSlash_IsNotFoundAndNeverReachesTheStore(t 
 			assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 			var body map[string]any
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-			assert.Equal(t, "NOT_FOUND", body["code"])
-			assert.Equal(t, "no route matches this method and path", body["detail"])
+			assert.Equal(t, "ROUTE_NOT_FOUND", body["errorCode"])
+			assert.Equal(t, "No route matches the request path.", body["detail"])
 			assert.Empty(t, repo.deletes, "no delete reaches the alias store")
 		})
 	}

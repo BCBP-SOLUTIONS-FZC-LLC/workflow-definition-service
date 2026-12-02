@@ -66,11 +66,11 @@ func TestGetStarter_PathIDIsNotAUUID_Returns400BadRequestProblem(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "https://api.workflow.platform/errors/bad-request", prob["type"])
-	assert.Equal(t, "BAD_REQUEST", prob["code"])
+	assert.Equal(t, wantProblemType("BAD_REQUEST"), prob["type"])
+	assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 	assert.Equal(t, "invalid id: not a valid UUID", prob["detail"])
 	assert.Equal(t, float64(http.StatusBadRequest), prob["status"])
 	assert.Equal(t, "/api/v1/starters/not-a-uuid", prob["instance"])
-	assert.NotContains(t, prob, "invalid_params")
+	assert.NotContains(t, prob, "validationErrors")
 	assert.False(t, called, "no query is made for a malformed id")
 }

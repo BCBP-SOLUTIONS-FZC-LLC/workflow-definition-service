@@ -637,11 +637,14 @@ func TestPublicContract_ProblemsAreProblemDocumentsCarryingTheCorrelationIds(t *
 			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 				t.Fatalf("body is not JSON: %v", err)
 			}
-			if traceID := w.Header().Get("X-Trace-ID"); traceID == "" || body["trace_id"] != traceID {
-				t.Errorf("trace_id %v, want the X-Trace-ID header %q", body["trace_id"], traceID)
+			if traceID := w.Header().Get("X-Trace-ID"); traceID == "" || body["traceId"] != traceID {
+				t.Errorf("traceId %v, want the X-Trace-ID header %q", body["traceId"], traceID)
 			}
-			if requestID := w.Header().Get("X-Request-ID"); requestID == "" || body["request_id"] != requestID {
-				t.Errorf("request_id %v, want the X-Request-ID header %q", body["request_id"], requestID)
+			if w.Header().Get("X-Request-ID") == "" {
+				t.Error("the X-Request-ID header is missing")
+			}
+			if _, ok := body["request_id"]; ok {
+				t.Errorf("request_id %v is in the body; the request id travels in the X-Request-ID header only", body["request_id"])
 			}
 			spec.Undeclared(t, req, w.Code, w.Body.Bytes())
 		})

@@ -64,7 +64,7 @@ func credentialWriteRawReq(body string) *http.Request {
 
 func credentialWriteInvalidParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, _ := prob["invalid_params"].([]any)
+	raw, _ := prob["validationErrors"].([]any)
 	out := make([]map[string]any, 0, len(raw))
 	for _, p := range raw {
 		m, ok := p.(map[string]any)
@@ -97,7 +97,7 @@ func TestWriteConnectorCredential_MissingIdentity_Returns500(t *testing.T) {
 			w := do(newBareRouter(h), adminReq(http.MethodPost, credentialWritePath, body))
 
 			require.Equal(t, http.StatusInternalServerError, w.Code)
-			assert.Equal(t, "INTERNAL_ERROR", decodeProblem(t, w)["code"])
+			assert.Equal(t, "INTERNAL_ERROR", decodeProblem(t, w)["errorCode"])
 			assert.False(t, called, "no credential may be written without an identity")
 		})
 	}
@@ -108,15 +108,16 @@ func TestWriteConnectorCredential_UnreadableBody_Returns400(t *testing.T) {
 
 	valid := `{"connector_type":"send-email","field_name":"apiKey","value":"x"}`
 	cases := []struct {
-		name string
-		body string
+		name       string
+		body       string
+		wantDetail string
 	}{
-		{name: "truncated json", body: `{"connector_type": `},
-		{name: "not json at all", body: `connector_type=send-email`},
-		{name: "empty body", body: ``},
-		{name: "whitespace only body", body: " \n\t "},
-		{name: "second json object after the first", body: valid + `{"a":1}`},
-		{name: "garbage after the object", body: valid + ` garbage`},
+		{name: "truncated json", body: `{"connector_type": `, wantDetail: "The request body is not valid JSON."},
+		{name: "not json at all", body: `connector_type=send-email`, wantDetail: "The request body is not valid JSON."},
+		{name: "empty body", body: ``, wantDetail: "The request body is empty."},
+		{name: "whitespace only body", body: " \n\t ", wantDetail: "The request body is empty."},
+		{name: "second json object after the first", body: valid + `{"a":1}`, wantDetail: "The request body has data after its JSON value."},
+		{name: "garbage after the object", body: valid + ` garbage`, wantDetail: "The request body has data after its JSON value."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,8 +134,8 @@ func TestWriteConnectorCredential_UnreadableBody_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, "request body is not valid JSON", prob["detail"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, prob["detail"])
 			assert.False(t, called, "a body that cannot be read must not reach the service")
 		})
 	}
@@ -167,11 +168,11 @@ func TestWriteConnectorCredential_WrongFieldType_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
 			params := credentialWriteInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, tc.wantField, params[0]["name"])
-			assert.Equal(t, "has the wrong type", params[0]["reason"])
+			assert.Equal(t, tc.wantField, params[0]["field"])
+			assert.Equal(t, "must be a string", params[0]["message"])
 			assert.False(t, called)
 		})
 	}
@@ -207,11 +208,11 @@ func TestWriteConnectorCredential_MissingOrNullField_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
 			params := credentialWriteInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, tc.wantField, params[0]["name"])
-			assert.Equal(t, "is required", params[0]["reason"])
+			assert.Equal(t, tc.wantField, params[0]["field"])
+			assert.Equal(t, "is required", params[0]["message"])
 			assert.False(t, called)
 		})
 	}
@@ -268,7 +269,7 @@ func TestWriteConnectorCredential_UnknownTypeAndBadFieldName_Returns400NamingCon
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			detail, _ := prob["detail"].(string)
 			assert.Contains(t, detail, "connector_type")
 			assert.NotContains(t, detail, "field_name")
@@ -330,7 +331,7 @@ func TestWriteConnectorCredential_NoSecretsClient_Returns503(t *testing.T) {
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 			assert.NotContains(t, w.Body.String(), "OpenBao")
 			assert.NotContains(t, w.Body.String(), "unwritten-secret")
 		})
@@ -379,7 +380,7 @@ func TestWriteConnectorCredential_OpenBaoUnreachable_Returns503(t *testing.T) {
 			w := do(credentialWriteRealHandler(client), adminReq(http.MethodPost, credentialWritePath, body))
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", decodeProblem(t, w)["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", decodeProblem(t, w)["errorCode"])
 			assert.NotContains(t, w.Body.String(), strings.TrimPrefix(addr, "http://"))
 			assert.NotContains(t, w.Body.String(), "unwritten-secret")
 		})
@@ -404,7 +405,7 @@ func TestWriteConnectorCredential_OpenBaoRequestCannotBeBuilt_Returns503(t *test
 			w := do(credentialWriteRealHandler(client), adminReq(http.MethodPost, credentialWritePath, body))
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", decodeProblem(t, w)["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", decodeProblem(t, w)["errorCode"])
 			assert.NotContains(t, w.Body.String(), "bao.invalid")
 			assert.NotContains(t, w.Body.String(), "invalid control character")
 			assert.NotContains(t, w.Body.String(), "unwritten-secret")
@@ -435,7 +436,7 @@ func TestWriteConnectorCredential_BlankValue_Returns400InvalidInputAndWritesNoth
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			assert.Contains(t, prob["detail"], "value must not be blank")
 			assert.Empty(t, store.calls(), "a blank credential must never reach the secrets store")
 		})

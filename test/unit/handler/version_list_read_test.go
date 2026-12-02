@@ -49,10 +49,10 @@ func TestListVersions_EmptyQueryValue_Returns400InvalidInput(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			var resp struct {
-				Code          string `json:"code"`
+				Code          string `json:"errorCode"`
 				InvalidParams []struct {
-					Name string `json:"name"`
-				} `json:"invalid_params"`
+					Name string `json:"field"`
+				} `json:"validationErrors"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 			assert.Equal(t, "INVALID_INPUT", resp.Code)
@@ -198,7 +198,7 @@ func TestListVersions_RealService_RepositoryFailure_ReturnsProblem(t *testing.T)
 			listErr:        fmt.Errorf("%w: connection refused", domain.ErrUpstreamUnavailable),
 			wantStatus:     http.StatusServiceUnavailable,
 			wantCode:       "UPSTREAM_UNAVAILABLE",
-			wantTypeSuffix: "/errors/service-unavailable",
+			wantTypeSuffix: "/definition/upstream-unavailable",
 			leaked:         "connection refused",
 		},
 		{
@@ -206,7 +206,7 @@ func TestListVersions_RealService_RepositoryFailure_ReturnsProblem(t *testing.T)
 			listErr:        errors.New("ERROR: permission denied for table workflow_version"),
 			wantStatus:     http.StatusInternalServerError,
 			wantCode:       "INTERNAL_ERROR",
-			wantTypeSuffix: "/errors/internal-error",
+			wantTypeSuffix: "/platform/internal-error",
 			leaked:         "permission denied",
 		},
 	}
@@ -222,7 +222,7 @@ func TestListVersions_RealService_RepositoryFailure_ReturnsProblem(t *testing.T)
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
 			problemType, isString := prob["type"].(string)
 			require.True(t, isString, "type = %v", prob["type"])
 			assert.True(t, strings.HasSuffix(problemType, tc.wantTypeSuffix), problemType)

@@ -155,7 +155,7 @@ func TestVersionEndpoints_AVersionOfAnotherTenant_IsNotFoundForPromoteValidation
 				require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 				var prob map[string]any
 				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &prob), w.Body.String())
-				assert.Equal(t, "NOT_FOUND", prob["code"])
+				assert.Equal(t, "NOT_FOUND", prob["errorCode"])
 				assert.Contains(t, prob["detail"], "resource not found")
 				assert.Equal(t, path, prob["instance"])
 				assert.NotContains(t, w.Body.String(), "is_valid")
@@ -169,7 +169,7 @@ func TestVersionEndpoints_AVersionOfAnotherTenant_IsNotFoundForPromoteValidation
 				require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 				var prob map[string]any
 				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &prob), w.Body.String())
-				assert.Equal(t, "NOT_FOUND", prob["code"])
+				assert.Equal(t, "NOT_FOUND", prob["errorCode"])
 				assert.NotContains(t, w.Body.String(), "is_valid")
 				assert.NotContains(t, w.Body.String(), "change_type")
 				assert.Equal(t, &owner.active.ID, w7cActiveVersionID(t, superPool, owner), "the owner's active version is untouched")

@@ -91,7 +91,7 @@ func w9dCall(router *gin.Engine, c w9dCaller, method, path string, body any) *ht
 type w9dProblemBody struct {
 	Type     string `json:"type"`
 	Status   int    `json:"status"`
-	Code     string `json:"code"`
+	Code     string `json:"errorCode"`
 	Detail   string `json:"detail"`
 	Instance string `json:"instance"`
 }
@@ -182,7 +182,7 @@ func TestStarterFromWorkflowVersion_HTTP_VersionOfAnotherTenantAnswersLikeAnUnkn
 	require.Equal(t, http.StatusNotFound, foreignRes.Code, foreignRes.Body.String())
 	require.Equal(t, http.StatusNotFound, unknownRes.Code, unknownRes.Body.String())
 	foreignProblem, unknownProblem := w9dDecodeProblem(t, foreignRes), w9dDecodeProblem(t, unknownRes)
-	assert.Equal(t, "https://api.workflow.platform/errors/not-found", foreignProblem.Type)
+	assert.Equal(t, "https://errors.company.com/platform/not-found", foreignProblem.Type)
 	assert.Equal(t, "NOT_FOUND", foreignProblem.Code)
 	assert.Equal(t, "resource not found", foreignProblem.Detail)
 	assert.Equal(t, foreignPath, foreignProblem.Instance)
@@ -218,7 +218,7 @@ func TestInitDraft_HTTP_WorkflowOfAnotherTenantAnswersNotFoundAndCreatesNoDraft(
 
 	require.Equal(t, http.StatusNotFound, res.Code, res.Body.String())
 	p := w9dDecodeProblem(t, res)
-	assert.Equal(t, "https://api.workflow.platform/errors/not-found", p.Type)
+	assert.Equal(t, "https://errors.company.com/platform/not-found", p.Type)
 	assert.Equal(t, http.StatusNotFound, p.Status)
 	assert.Equal(t, "NOT_FOUND", p.Code)
 	assert.Equal(t, "resource not found", p.Detail)

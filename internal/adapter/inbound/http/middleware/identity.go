@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
 	pgdomain "github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2/pkg/domain"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2/pkg/pgcommon"
 
@@ -52,7 +54,7 @@ func RequireIdentityHeaders(log port.Logger) gin.HandlerFunc {
 					"status": http.StatusUnauthorized,
 				})
 			}
-			abortIdentity(c, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthorized Access", h.detail)
+			abortIdentity(c, http.StatusUnauthorized, h.detail)
 			return
 		}
 		c.Next()
@@ -69,17 +71,17 @@ func RequireIdentity(log port.Logger) gin.HandlerFunc {
 					"method": c.Request.Method,
 				})
 			}
-			abortIdentity(c, http.StatusInternalServerError, "INTERNAL_ERROR", "Internal Server Error", "missing request context")
+			abortIdentity(c, http.StatusInternalServerError, "missing request context")
 			return
 		}
 		tenantID, err := uuid.Parse(rc.TenantID)
 		if err != nil {
-			abortIdentity(c, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthorized Access", "x-tenant-id must be a UUID")
+			abortIdentity(c, http.StatusUnauthorized, "x-tenant-id must be a UUID")
 			return
 		}
 		userID, err := uuid.Parse(rc.UserID)
 		if err != nil {
-			abortIdentity(c, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthorized Access", "x-user-id must be a UUID")
+			abortIdentity(c, http.StatusUnauthorized, "x-user-id must be a UUID")
 			return
 		}
 		ctx, err := pgcommon.WithValidatedGUCSet(c.Request.Context(), pgdomain.GUCSet{
@@ -88,7 +90,7 @@ func RequireIdentity(log port.Logger) gin.HandlerFunc {
 			TenantRoles: rc.Roles,
 		})
 		if err != nil {
-			abortIdentity(c, http.StatusUnauthorized, "UNAUTHORIZED", "Unauthorized Access", "identity headers are not acceptable")
+			abortIdentity(c, http.StatusUnauthorized, "identity headers are not acceptable")
 			return
 		}
 		c.Request = c.Request.WithContext(ctx)
@@ -97,10 +99,10 @@ func RequireIdentity(log port.Logger) gin.HandlerFunc {
 	}
 }
 
-func abortIdentity(c *gin.Context, status int, code, title, detail string) {
-	typeURI := "https://api.workflow.platform/errors/unauthorized"
+func abortIdentity(c *gin.Context, status int, detail string) {
 	if status == http.StatusInternalServerError {
-		typeURI = "https://api.workflow.platform/errors/internal-error"
+		gincommon.AbortWithProblem(c, problem.NewInternalError(errors.New(detail)))
+		return
 	}
-	abortProblem(c, status, typeURI, title, code, detail)
+	gincommon.AbortWithProblem(c, problem.NewUnauthorizedError(detail))
 }

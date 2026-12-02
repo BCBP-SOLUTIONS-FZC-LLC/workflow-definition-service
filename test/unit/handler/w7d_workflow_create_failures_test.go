@@ -43,7 +43,7 @@ func w7dCreateBody(bpmnXML string) map[string]any {
 
 func w7dInvalidParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, p := range raw {
@@ -131,12 +131,10 @@ func TestCreateWorkflow_CallToAnUnresolvableModule_Returns422OnTheCallActivity(t
 
 			require.Equal(t, http.StatusUnprocessableEntity, resp.Code, resp.Body.String())
 			prob := decodeProblem(t, resp)
-			assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
-			params := w7dInvalidParams(t, prob)
-			require.Len(t, params, 1)
-			assert.Equal(t, map[string]any{
-				"name": tc.wantCallID, "code": "UNRESOLVED_CALLED_ELEMENT", "reason": tc.wantReason,
-			}, params[0])
+			assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
+			assertBPMNFindings(t, prob, []map[string]any{{
+				"field": tc.wantCallID, "code": "UNRESOLVED_CALLED_ELEMENT", "message": tc.wantReason,
+			}})
 		})
 	}
 }
@@ -155,14 +153,14 @@ func TestCreateWorkflow_ModuleCallingAMissingModule_Returns422OnTheWorkflowsOwnC
 
 	require.Equal(t, http.StatusUnprocessableEntity, resp.Code, resp.Body.String())
 	prob := decodeProblem(t, resp)
-	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 	params := w7dInvalidParams(t, prob)
 	require.NotEmpty(t, params)
-	assert.Equal(t, "CA_1", params[0]["name"], "the problem is reported on the call in the submitted workflow")
-	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
+	assert.Equal(t, "CA_1", params[0]["field"], "the problem is reported on the call in the submitted workflow")
+	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
 	assert.Equal(t,
 		`inside module "Process_Review" version 3: call names module "Process_Check", which is not a published, unarchived module this tenant can call`,
-		params[0]["reason"])
+		params[0]["message"])
 }
 
 func TestCreateWorkflow_CompilerOutcomes_MapToTheirStatuses(t *testing.T) {
@@ -183,7 +181,7 @@ func TestCreateWorkflow_CompilerOutcomes_MapToTheirStatuses(t *testing.T) {
 			},
 			wantStatus: http.StatusInternalServerError,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
+			wantDetail: "",
 		},
 		{
 			name: "the validator fails with an error that is not a finding",
@@ -194,7 +192,7 @@ func TestCreateWorkflow_CompilerOutcomes_MapToTheirStatuses(t *testing.T) {
 			},
 			wantStatus: http.StatusInternalServerError,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
+			wantDetail: "",
 		},
 		{
 			name: "the validator reports the document as malformed",
@@ -218,8 +216,8 @@ func TestCreateWorkflow_CompilerOutcomes_MapToTheirStatuses(t *testing.T) {
 
 			require.Equal(t, tc.wantStatus, resp.Code, resp.Body.String())
 			prob := decodeProblem(t, resp)
-			assert.Equal(t, tc.wantCode, prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			assert.NotContains(t, resp.Body.String(), leaked)
 		})
 	}
@@ -241,12 +239,12 @@ func TestCreateWorkflow_WarningsAndErrorsTogether_AreAllListedInTheValidationPro
 
 	require.Equal(t, http.StatusUnprocessableEntity, resp.Code, resp.Body.String())
 	prob := decodeProblem(t, resp)
-	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
-	assert.Equal(t, []map[string]any{
-		{"name": "Lane_1", "code": "W7D_UNUSED_LANE", "reason": "lane has no nodes"},
-		{"name": "Process_1", "code": "W7D_NO_END", "reason": "process has no end event"},
-		{"name": "Task_1", "code": "W7D_NAMELESS_TASK", "reason": "task has no name"},
-	}, w7dInvalidParams(t, prob))
+	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
+	assertBPMNFindings(t, prob, []map[string]any{
+		{"field": "Lane_1", "code": "W7D_UNUSED_LANE", "message": "lane has no nodes"},
+		{"field": "Process_1", "code": "W7D_NO_END", "message": "process has no end event"},
+		{"field": "Task_1", "code": "W7D_NAMELESS_TASK", "message": "task has no name"},
+	})
 }
 
 type w7dPlanTableReader struct {
@@ -310,7 +308,7 @@ func TestCreateWorkflow_PlanTableUnavailable_Returns503WithoutWritingAnything(t 
 
 			require.Equal(t, http.StatusServiceUnavailable, resp.Code, resp.Body.String())
 			prob := decodeProblem(t, resp)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 			assert.Equal(t, "an upstream dependency is temporarily unavailable", prob["detail"])
 			assert.NotContains(t, resp.Body.String(), leaked)
 		})

@@ -48,9 +48,9 @@ func TestVersionReads_StoredModuleRefsThatCannotBeDecoded_Answer500NotAnUnresolv
 		t.Helper()
 		status, body, raw := get(path)
 		require.Equal(t, http.StatusInternalServerError, status, raw)
-		assert.Equal(t, "INTERNAL_ERROR", body["code"])
-		assert.Equal(t, "https://api.workflow.platform/errors/internal-error", body["type"])
-		assert.Equal(t, "an unexpected error occurred", body["detail"])
+		assert.Equal(t, "INTERNAL_ERROR", body["errorCode"])
+		assert.Equal(t, "https://errors.company.com/platform/internal-error", body["type"])
+		assert.NotContains(t, body, "detail", "a 500 carries no detail")
 		assert.NotContains(t, raw, "module refs", "the decode error is not shown to the caller")
 		assert.NotContains(t, raw, "is_valid")
 	}
@@ -124,7 +124,7 @@ func TestConnectorAliasWrite_DatabaseUnavailable_Answers503AndStoresNothing(t *t
 		var problem w10aProblem
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 		assert.Equal(t, "UPSTREAM_UNAVAILABLE", problem.Code)
-		assert.Equal(t, "https://api.workflow.platform/errors/service-unavailable", problem.Type)
+		assert.Equal(t, "https://errors.company.com/definition/upstream-unavailable", problem.Type)
 		assert.Equal(t, "an upstream dependency is temporarily unavailable", problem.Detail)
 		stored, err := pgadapter.NewConnectorAliasRepo(livePool).ListRest(ctx)
 		require.NoError(t, err)

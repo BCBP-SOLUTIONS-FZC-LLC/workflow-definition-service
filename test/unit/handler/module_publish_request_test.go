@@ -48,8 +48,8 @@ func TestPublishModuleVersion_MalformedPathIDs_Returns400WithoutLookup(t *testin
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			assert.Zero(t, lookups, "a malformed id must not reach the module lookup")
 			assert.Zero(t, publishes, "a malformed id must not reach publish")
 		})
@@ -97,7 +97,7 @@ func TestPublishModuleVersion_StoreUnavailable_Returns503(t *testing.T) {
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 			assert.Equal(t, "an upstream dependency is temporarily unavailable", prob["detail"])
 			assert.Equal(t, tc.wantPublishCalls, publishCalls)
 			assert.Equal(t, testTenantID, getTenant)
@@ -141,14 +141,16 @@ func TestPublishModuleVersion_ValidationFindings_Returns422WithOneEntryPerFindin
 	assert.Equal(t, testWFID, pubModule)
 	assert.Equal(t, testVerID, pubVersion)
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
-	params, ok := prob["invalid_params"].([]any)
+	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
+	params, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	require.Len(t, params, len(findings))
+	bpmnErrs := bpmnErrorsOf(t, prob)
+	require.Len(t, bpmnErrs, len(findings))
 	for i, f := range findings {
 		entry, _ := params[i].(map[string]any)
-		assert.Equal(t, f.NodeID, entry["name"])
-		assert.Equal(t, f.Message, entry["reason"])
-		assert.Equal(t, string(f.Code), entry["code"])
+		assert.Equal(t, f.NodeID, entry["field"])
+		assert.Equal(t, f.Message, entry["message"])
+		assert.Equal(t, map[string]any{"element": f.NodeID, "code": string(f.Code), "message": f.Message}, bpmnErrs[i])
 	}
 }

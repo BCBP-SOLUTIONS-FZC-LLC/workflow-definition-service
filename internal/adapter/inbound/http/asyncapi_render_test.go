@@ -94,7 +94,7 @@ func TestAsyncAPIHandler_UndecodableSchemaNodes_Return500Problem(t *testing.T) {
 			code, body := asyncPageServe(t, tc.spec)
 
 			require.Equal(t, http.StatusInternalServerError, code)
-			assert.Contains(t, body, `"code":"INTERNAL_ERROR"`)
+			assert.Contains(t, body, `"errorCode":"INTERNAL_ERROR"`)
 			assert.NotContains(t, body, "<html", "no partial page is rendered")
 		})
 	}

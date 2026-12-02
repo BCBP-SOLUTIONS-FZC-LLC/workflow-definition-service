@@ -239,12 +239,7 @@ func TestArchiveModule_UnexpectedRepositoryError_Returns500WithoutTheInternalTex
 			assert.Equal(t, w8dArchivePath(), p.Instance)
 			assert.NotContains(t, rec.Body.String(), leaked)
 			assert.Empty(t, w.log.infoLines("module archived"))
-			logged := w.log.errorLines("request failed")
-			require.Len(t, logged, 1)
-			assert.EqualValues(t, http.StatusInternalServerError, logged[0].fields["status"])
-			assert.Equal(t, testTenantID.String(), logged[0].fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), logged[0].fields["user_id"])
-			assert.Equal(t, w8dArchivePath(), logged[0].fields["path"])
+			requireOneAttachedCause(t, rec, leaked)
 		})
 	}
 }

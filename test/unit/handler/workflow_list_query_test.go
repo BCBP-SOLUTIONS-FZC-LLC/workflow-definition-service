@@ -144,7 +144,7 @@ func TestListWorkflows_UnexpectedServiceError_Returns500(t *testing.T) {
 
 			require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
 			assert.Contains(t, prob["type"], "internal-error")
 			assert.NotContains(t, prob, "workflows")
 			assert.NotContains(t, prob, "pagination")

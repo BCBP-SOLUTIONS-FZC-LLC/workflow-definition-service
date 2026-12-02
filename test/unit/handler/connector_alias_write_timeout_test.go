@@ -3,7 +3,6 @@ package handler_test
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -44,7 +43,7 @@ func TestWriteConnectorRestAlias_TimeoutOfWrongJSONType_Returns400(t *testing.T)
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.True(t, strings.HasSuffix(prob["type"].(string), "/errors/bad-request"), "type = %v", prob["type"])
+			assert.Equal(t, wantProblemType("VALIDATION_FAILED"), prob["type"])
 			assert.False(t, called, "a body that fails to bind must not reach the service")
 		})
 	}

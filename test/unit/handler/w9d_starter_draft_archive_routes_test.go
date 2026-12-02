@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	w9dTypeNotFound = "https://api.workflow.platform/errors/not-found"
+	w9dTypeNotFound = "https://errors.company.com/platform/not-found"
 	w9dTypeConflict = "https://api.workflow.platform/errors/conflict"
 )
 
@@ -233,7 +233,7 @@ func TestInitDraft_WorkflowWithoutAnActiveVersion_Returns409AndCreatesNoDraft(t 
 
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	p := w8dDecodeProblem(t, rec)
-	assert.Equal(t, w9dTypeConflict, p.Type)
+	assert.Equal(t, wantProblemType("NO_ACTIVE_VERSION"), p.Type)
 	assert.Equal(t, http.StatusConflict, p.Status)
 	assert.Equal(t, "NO_ACTIVE_VERSION", p.Code)
 	assert.Equal(t, "no active version", p.Detail)

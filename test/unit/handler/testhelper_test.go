@@ -7,10 +7,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
@@ -297,9 +301,49 @@ func registerRoutes(r *gin.Engine, h *handler.Handler) {
 	httpadapter.RegisterAPIRoutes(r.Group("/api/v1"), h)
 }
 
+type attachedCauseKey struct{}
+
+type attachedCauseHolder struct{ errs []error }
+
+var attachedCauseByResponse sync.Map
+
+func captureAttachedCauses() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		holder, _ := c.Request.Context().Value(attachedCauseKey{}).(*attachedCauseHolder)
+		c.Next()
+		if holder == nil {
+			return
+		}
+		for _, e := range c.Errors {
+			holder.errs = append(holder.errs, e.Err)
+		}
+	}
+}
+
+func attachedCauses(w *httptest.ResponseRecorder) []error {
+	holder, ok := attachedCauseByResponse.Load(w)
+	if !ok {
+		return nil
+	}
+	return holder.(*attachedCauseHolder).errs
+}
+
+func requireOneAttachedCause(t *testing.T, w *httptest.ResponseRecorder, causeText string) {
+	t.Helper()
+	causes := attachedCauses(w)
+	require.Len(t, causes, 1, "the failure travels to the shared boundary once, carrying its cause")
+	assert.Contains(t, causes[0].Error(), causeText, "the cause the caller never sees reaches the boundary log")
+}
+
+func requireNoAttachedCause(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	assert.Empty(t, attachedCauses(w), "a request that succeeds carries no cause to the boundary")
+}
+
 func newRouter(h *handler.Handler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
+	r.Use(captureAttachedCauses())
 	for _, mw := range gincommon.ProtectedMiddlewares(gincommon.Config{}) {
 		r.Use(mw)
 	}
@@ -363,7 +407,9 @@ func platformOperatorReq(method, path string, body any) *http.Request {
 
 func do(router *gin.Engine, r *http.Request) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	router.ServeHTTP(w, r)
+	holder := &attachedCauseHolder{}
+	attachedCauseByResponse.Store(w, holder)
+	router.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), attachedCauseKey{}, holder)))
 	return w
 }
 

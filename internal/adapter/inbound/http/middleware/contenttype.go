@@ -5,6 +5,9 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
 )
 
 func RequireJSONContentType() gin.HandlerFunc {
@@ -18,8 +21,7 @@ func RequireJSONContentType() gin.HandlerFunc {
 			ct = ct[:i]
 		}
 		if !strings.EqualFold(strings.TrimSpace(ct), "application/json") {
-			abortProblem(c, http.StatusUnsupportedMediaType, "https://api.workflow.platform/errors/unsupported-media-type",
-				"Unsupported Media Type", "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
+			gincommon.AbortWithProblem(c, problem.NewError(problem.TypeUnsupportedMediaType, "Content-Type must be application/json"))
 			return
 		}
 		c.Next()

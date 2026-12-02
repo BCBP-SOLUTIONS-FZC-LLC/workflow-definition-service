@@ -47,7 +47,7 @@ func sfvRawAdminReq(path, body string) *http.Request {
 
 func sfvInvalidParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, p := range raw {
@@ -76,9 +76,9 @@ func TestCreateStarterFromWorkflowVersion_VersionIDNotUUID_Returns400(t *testing
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 			assert.Equal(t, "invalid version_id: not a valid UUID", prob["detail"])
-			assert.Contains(t, prob["type"], "/errors/bad-request")
+			assert.Equal(t, wantProblemType("BAD_REQUEST"), prob["type"])
 			assert.Zero(t, rec.calls, "the service must not be reached")
 		})
 	}
@@ -129,12 +129,12 @@ func TestCreateStarterFromWorkflowVersion_FieldsOverLimit_Returns422(t *testing.
 
 			require.Equal(t, http.StatusUnprocessableEntity, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			params := sfvInvalidParams(t, prob)
 			require.Len(t, params, len(tc.wantNames))
 			for i, p := range params {
-				assert.Equal(t, tc.wantNames[i], p["name"])
-				assert.Equal(t, tc.wantReasons[i], p["reason"])
+				assert.Equal(t, tc.wantNames[i], p["field"])
+				assert.Equal(t, tc.wantReasons[i], p["message"])
 			}
 			assert.Zero(t, rec.calls, "the service must not be reached")
 		})
@@ -204,8 +204,8 @@ func TestCreateStarterFromWorkflowVersion_EmptyOrBlankBody_Returns400(t *testing
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, "request body is not valid JSON", prob["detail"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.Equal(t, "The request body is empty.", prob["detail"])
 			assert.Zero(t, rec.calls, "the service must not be reached")
 		})
 	}

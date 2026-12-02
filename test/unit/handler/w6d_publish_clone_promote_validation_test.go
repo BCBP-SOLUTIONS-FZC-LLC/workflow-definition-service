@@ -24,16 +24,16 @@ import (
 )
 
 type w6dParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type w6dProblem struct {
-	Code          string     `json:"code"`
+	Code          string     `json:"errorCode"`
 	Detail        string     `json:"detail"`
 	Status        int        `json:"status"`
 	Instance      string     `json:"instance"`
-	InvalidParams []w6dParam `json:"invalid_params"`
+	InvalidParams []w6dParam `json:"validationErrors"`
 }
 
 func w6dDecodeProblem(t *testing.T, w *httptest.ResponseRecorder) w6dProblem {
@@ -96,15 +96,15 @@ func TestPublishVersion_DataAfterTheJSONValue_IsRefusedAsInvalidJSON(t *testing.
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			assert.Equal(t, "application/problem+json", strings.Split(w.Header().Get("Content-Type"), ";")[0])
 			p := w6dDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body is not valid JSON", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, "The request body has data after its JSON value.", p.Detail)
 			assert.Empty(t, p.InvalidParams, "trailing data names no field")
 			assert.Zero(t, spy.calls, "a body with a second value must not reach the service")
 		})
 	}
 }
 
-func TestPublishVersion_BodyThatIsNotAnObject_NamesTheParameterBody(t *testing.T) {
+func TestPublishVersion_BodyThatIsNotAnObject_IsRefusedAsInvalidJSONNamingNoField(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -126,10 +126,9 @@ func TestPublishVersion_BodyThatIsNotAnObject_NamesTheParameterBody(t *testing.T
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6dDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has a field of the wrong type", p.Detail)
-			require.Len(t, p.InvalidParams, 1)
-			assert.Equal(t, w6dParam{Name: "body", Reason: "has the wrong type"}, p.InvalidParams[0])
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, "The request body is not valid JSON.", p.Detail)
+			assert.Empty(t, p.InvalidParams, "the refusal names no field")
 			assert.Zero(t, spy.calls, "a body that is not an object must not reach the service")
 		})
 	}
@@ -181,8 +180,8 @@ func TestPublishVersion_UnknownFields_AreReportedSortedAndCappedAtTwenty(t *test
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6dDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has fields this endpoint does not define", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
 			got := make([]string, 0, len(p.InvalidParams))
 			for _, param := range p.InvalidParams {
 				assert.Equal(t, "is not a known field", param.Reason)
@@ -206,8 +205,8 @@ func TestPublishVersion_FlagKeyInAnotherCase_IsRefusedAsUnknown(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6dDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has fields this endpoint does not define", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, w6dParam{Name: key, Reason: "is not a known field"}, p.InvalidParams[0])
 			assert.Zero(t, spy.calls, "a flag spelled in another case must not publish")
@@ -236,10 +235,10 @@ func TestPublishVersion_FlagOfTheWrongType_NamesTheFlag(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6dDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has a field of the wrong type", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
 			require.Len(t, p.InvalidParams, 1)
-			assert.Equal(t, w6dParam{Name: "force_publish_structural", Reason: "has the wrong type"}, p.InvalidParams[0])
+			assert.Equal(t, w6dParam{Name: "force_publish_structural", Reason: "must be a boolean"}, p.InvalidParams[0])
 			assert.Zero(t, spy.calls, "a mistyped flag must not reach the service")
 		})
 	}
@@ -470,8 +469,8 @@ func TestCloneVersion_MissingNewKeyOrNewName_NamesEachMissingField(t *testing.T)
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6dDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has missing or invalid fields", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
 			assert.Equal(t, tc.want, p.InvalidParams)
 			assert.Zero(t, calls, "a clone request without its key or name must not reach the service")
 		})
@@ -498,11 +497,11 @@ func TestPromoteVersion_UnclassifiedServiceError_Is500WithoutTheInternalText(t *
 	assert.Equal(t, "application/problem+json", strings.Split(w.Header().Get("Content-Type"), ";")[0])
 	p := w6dDecodeProblem(t, w)
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
-	assert.Equal(t, "an unexpected error occurred", p.Detail)
+	assert.Empty(t, p.Detail, "a 500 carries no detail")
 	assert.Equal(t, w6dVersionPath("promote"), p.Instance)
 	assert.Equal(t, http.StatusInternalServerError, p.Status)
 	assert.NotContains(t, w.Body.String(), "deadlock")
-	assert.Equal(t, []string{"request failed"}, logger.errorCalls, "the cause is logged, not returned")
+	requireOneAttachedCause(t, w, "deadlock")
 	assert.Equal(t, [4]uuid.UUID{testTenantID, testUserID, testWFID, testVerID}, [4]uuid.UUID{gotTenant, gotUser, gotWorkflow, gotVersion})
 }
 
@@ -671,11 +670,15 @@ func TestGetVersionValidation_UnexpectedFailure_Is500WithoutTheInternalText(t *t
 			require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 			p := w6dDecodeProblem(t, w)
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
-			assert.Equal(t, "an unexpected error occurred", p.Detail)
+			assert.Empty(t, p.Detail, "a 500 carries no detail")
 			assert.Equal(t, w6dVersionPath("validation"), p.Instance)
 			assert.NotContains(t, w.Body.String(), "unexpected column")
 			assert.NotContains(t, w.Body.String(), "panic")
-			assert.Equal(t, []string{"request failed"}, logger.errorCalls)
+			cause := tc.getErr
+			if cause == nil {
+				cause = tc.validateErr
+			}
+			requireOneAttachedCause(t, w, cause.Error())
 			assert.Equal(t, []uuid.UUID{testTenantID, testWFID, testVerID}, *seen)
 		})
 	}

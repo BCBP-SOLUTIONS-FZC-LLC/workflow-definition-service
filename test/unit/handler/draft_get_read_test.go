@@ -37,7 +37,7 @@ func TestGetDraft_DatabaseUnavailable_Returns503UpstreamUnavailable(t *testing.T
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 		})
 	}
 }

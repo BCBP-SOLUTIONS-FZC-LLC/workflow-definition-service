@@ -202,12 +202,12 @@ func TestListWorkflows_PageAndLimitBothZero_ReportsPageThenLimitWhateverTheQuery
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			var prob struct {
-				Code          string `json:"code"`
+				Code          string `json:"errorCode"`
 				Detail        string `json:"detail"`
 				InvalidParams []struct {
-					Name   string `json:"name"`
-					Reason string `json:"reason"`
-				} `json:"invalid_params"`
+					Name   string `json:"field"`
+					Reason string `json:"message"`
+				} `json:"validationErrors"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &prob))
 			assert.Equal(t, "INVALID_INPUT", prob.Code)

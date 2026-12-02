@@ -8,7 +8,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
-### Changed
+### Changed (2026-12-02 — **breaking**: every HTTP error is the shared RFC 9457 problem, LLD rev 1.108)
+
+- **One error format, owned by `platform-gincommon` v2.** The service no longer has an error envelope of its own. Every error is `application/problem+json` written by `gincommon.AbortWithProblem`: `{type, title, status, detail, instance, traceId, errorCode, tenantId, timestamp, validationErrors}` plus a code's extension members. Status codes and the business `errorCode` values are unchanged.
+- **Members renamed.** `code` is `errorCode`; `invalid_params` (`{name, reason, code}`) is `validationErrors` (`{field, message}`); `trace_id` is `traceId`; `request_id` leaves the body and stays in the `X-Request-ID` header; `tenantId` and `timestamp` are added. Type URIs move from `https://api.workflow.platform/errors/<status>` to `https://errors.company.com/definition/<code>` (the library's own codes under `.../platform/<code>`).
+- **BPMN validation codes move to `bpmnErrors`.** A `422 BPMN_VALIDATION_FAILED` names each element in `validationErrors` and carries `{element, code, message}` per finding in the `bpmnErrors` extension, because the shared field error has no code member (reported to the platform team).
+- **Bind failures are the library's.** A request body that is empty, is not JSON, has data after its JSON value, has an unknown field or breaks a field rule is `400 VALIDATION_FAILED` with the library's fixed detail and messages (was `400 BAD_REQUEST` with the service's own wording). An unrouted path and an encoded slash are `404 ROUTE_NOT_FOUND`, a wrong method the library's `405 METHOD_NOT_ALLOWED`, and a `500` has no detail. The service no longer logs 5xx causes itself; the shared boundary logs each once.
+- **Specs.** Both OpenAPI documents carry platform-gincommon's `ProblemDetails` and `ValidationError` schemas verbatim, held equal by a contract test; the public spec's stored-version error schema is renamed `StoredValidationError`. The copy of the Execution Service's internal contract is refreshed.
+- **Migration (callers).** Branch on `errorCode`, never on `detail`; read field errors from `validationErrors[].field` and `.message`; read BPMN validation codes from `bpmnErrors[].code` (the workflow designer reads them there in place of `invalid_params[].code`); treat `VALIDATION_FAILED` like `BAD_REQUEST`. `make contract-breaking` reports the removal of `code` from every error response: intended, and released together with the Execution Service.
+
+### Changed (2026-12-02 — platform guards, layout, local stack)
+
+- `make platform-guards` (four source scans: database access only through platform-pgcommon, events only through platform-events, no AWS SNS/SQS SDK or hand-built envelope, no outbox SQL) runs in `make check`, the pre-commit hook and the quality CI job; depguard also denies `lib/pq`, `sqlx`, `pgx/v5/stdlib` and the AWS SNS and SQS SDKs. The platform-events and platform-pgcommon metrics identity is initialised in `internal/observability`. `metricslint refs` refuses a deprecated metric name in alerts and docs.
+- The scripts CI and the Makefile gates run live in `.github/scripts`; `scripts/` keeps `init-db.sql`, which compose mounts.
+- Compose and testcontainers images: PgBouncer `v1.26.1-p0` and Valkey `9.2-alpine`. `make setup` and `make install-hooks` install a pre-push hook that runs the Trivy scan (`SKIP_TRIVY=1` or `--no-verify` skips it).
+- `.claude/` gains `key-files.md`, an edit-time guard hook, a gofmt hook and three read-only reviewer agents; `CLAUDE.md` is trimmed to guidance.
+
+### Changed (2026-12-02 — dependencies)
 
 - Dependencies: platform-gincommon v2.7.0, platform-events v2.3.0 and workflow-connectors v2.4.0 (Go 1.26.11 and `golang.org/x/crypto` v0.59.0 security fixes in the libraries), and every third-party module at its latest minor, grpc 1.85 included. `go.mod` keeps one block of direct and one of indirect requirements: grpc, protobuf and zap are indirect (only gincommon and gin use them) and `go-playground/validator` is direct.
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -24,7 +25,6 @@ type sgDModuleGetRig struct {
 	modules  *mocks.MockModuleRepository
 	versions *mocks.MockModuleVersionRepository
 	router   *gin.Engine
-	log      *sgDErrorLog
 }
 
 func sgDNewModuleGetRig(t *testing.T) *sgDModuleGetRig {
@@ -33,18 +33,17 @@ func sgDNewModuleGetRig(t *testing.T) *sgDModuleGetRig {
 	rig := &sgDModuleGetRig{
 		modules:  mocks.NewMockModuleRepository(ctrl),
 		versions: mocks.NewMockModuleVersionRepository(ctrl),
-		log:      &sgDErrorLog{},
 	}
 	svc := service.NewModuleService(service.ModuleDeps{Modules: rig.modules, Versions: rig.versions})
-	rig.router = newRouter(handler.New(handler.Services{Modules: svc, Log: rig.log}))
+	rig.router = newRouter(handler.New(handler.Services{Modules: svc}))
 	return rig
 }
 
-func (r *sgDModuleGetRig) get(path string) (int, map[string]any, string) {
+func (r *sgDModuleGetRig) get(path string) (*httptest.ResponseRecorder, map[string]any) {
 	w := do(r.router, req(http.MethodGet, path, nil))
 	var body map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
-	return w.Code, body, w.Body.String()
+	return w, body
 }
 
 func TestGetModule_PathIDIsNotAUUID_Returns400BadRequestWithoutALookup(t *testing.T) {
@@ -52,14 +51,14 @@ func TestGetModule_PathIDIsNotAUUID_Returns400BadRequestWithoutALookup(t *testin
 
 	rig := sgDNewModuleGetRig(t)
 
-	code, prob, raw := rig.get("/api/v1/modules/not-a-uuid")
+	w, prob := rig.get("/api/v1/modules/not-a-uuid")
 
-	require.Equal(t, http.StatusBadRequest, code, raw)
-	assert.Equal(t, "BAD_REQUEST", prob["code"])
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 	assert.Equal(t, "invalid id: not a valid UUID", prob["detail"])
-	assert.Equal(t, "https://api.workflow.platform/errors/bad-request", prob["type"])
+	assert.Equal(t, wantProblemType("BAD_REQUEST"), prob["type"])
 	assert.Equal(t, "/api/v1/modules/not-a-uuid", prob["instance"])
-	assert.NotContains(t, prob, "invalid_params")
+	assert.NotContains(t, prob, "validationErrors")
 	assert.NotContains(t, prob, "errors")
 }
 
@@ -90,7 +89,7 @@ func TestGetModule_DatabaseFailures_MapToTheirProblems(t *testing.T) {
 			moduleErr:    errors.New("pq: deadlock detected on workflow_module"),
 			wantStatus:   http.StatusInternalServerError,
 			wantCode:     "INTERNAL_ERROR",
-			wantDetail:   "an unexpected error occurred",
+			wantDetail:   "",
 			bodyMustLack: []string{"deadlock", "workflow_module", "pq:"},
 		},
 		{
@@ -106,7 +105,7 @@ func TestGetModule_DatabaseFailures_MapToTheirProblems(t *testing.T) {
 			versionErr:   errors.New("pq: could not serialize access on workflow_module_version"),
 			wantStatus:   http.StatusInternalServerError,
 			wantCode:     "INTERNAL_ERROR",
-			wantDetail:   "an unexpected error occurred",
+			wantDetail:   "",
 			bodyMustLack: []string{"serialize", "workflow_module_version", "process_id", "active_version"},
 		},
 	}
@@ -122,23 +121,22 @@ func TestGetModule_DatabaseFailures_MapToTheirProblems(t *testing.T) {
 				rig.versions.EXPECT().GetByID(gomock.Any(), testTenantID, activeID).Return(nil, tc.versionErr)
 			}
 
-			code, prob, raw := rig.get("/api/v1/modules/" + moduleID.String())
+			w, prob := rig.get("/api/v1/modules/" + moduleID.String())
+			raw := w.Body.String()
 
-			require.Equal(t, tc.wantStatus, code, raw)
-			assert.Equal(t, tc.wantCode, prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			require.Equal(t, tc.wantStatus, w.Code, raw)
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			assert.Equal(t, "/api/v1/modules/"+moduleID.String(), prob["instance"])
 			assert.NotContains(t, raw, "Hidden Name")
 			for _, absent := range tc.bodyMustLack {
 				assert.False(t, strings.Contains(raw, absent), "body leaks %q: %s", absent, raw)
 			}
-			entries := rig.log.snapshot()
-			require.Len(t, entries, 1)
-			assert.Equal(t, "request failed", entries[0].msg)
-			assert.Equal(t, float64(tc.wantStatus), float64(entries[0].fields["status"].(int)))
-			assert.Equal(t, testTenantID.String(), entries[0].fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), entries[0].fields["user_id"])
-			assert.Contains(t, entries[0].fields, "trace_id")
+			cause := tc.moduleErr
+			if cause == nil {
+				cause = tc.versionErr
+			}
+			requireOneAttachedCause(t, w, cause.Error())
 		})
 	}
 }

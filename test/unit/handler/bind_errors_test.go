@@ -42,19 +42,18 @@ func TestBindErrors_NameFieldsAndNothingElse(t *testing.T) {
 				assert.NotContains(t, body, leak)
 			}
 			var resp struct {
-				Code          string `json:"code"`
+				Code          string `json:"errorCode"`
 				InvalidParams []struct {
-					Name string `json:"name"`
-				} `json:"invalid_params"`
+					Name string `json:"field"`
+				} `json:"validationErrors"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-			assert.Equal(t, "BAD_REQUEST", resp.Code)
+			assert.Equal(t, "VALIDATION_FAILED", resp.Code)
 			var got []string
 			for _, p := range resp.InvalidParams {
 				got = append(got, p.Name)
 			}
 			assert.ElementsMatch(t, tc.wantFields, got)
-			assert.Len(t, log.warnCalls, 1, "the raw bind error is logged, not returned")
 		})
 	}
 }

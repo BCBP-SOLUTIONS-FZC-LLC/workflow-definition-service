@@ -121,8 +121,8 @@ func TestGetModule_TenantModuleOfAnotherTenant_Is404NotFoundLikeAnUnknownId(t *t
 			code, body := sgDGetModule(t, svc, caller, tc.id)
 
 			require.Equal(t, http.StatusNotFound, code, body)
-			assert.Equal(t, "NOT_FOUND", body["code"])
-			assert.Equal(t, "https://api.workflow.platform/errors/not-found", body["type"])
+			assert.Equal(t, "NOT_FOUND", body["errorCode"])
+			assert.Equal(t, "https://errors.company.com/platform/not-found", body["type"])
 			assert.NotContains(t, body, "active_version")
 			assert.NotContains(t, body, "name")
 		})
@@ -144,6 +144,6 @@ func TestGetModule_ClosedDatabasePool_Returns503UpstreamUnavailable(t *testing.T
 	code, body := sgDGetModule(t, svc, uuid.New(), uuid.New())
 
 	require.Equal(t, http.StatusServiceUnavailable, code, body)
-	assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["code"])
+	assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["errorCode"])
 	assert.Equal(t, "an upstream dependency is temporarily unavailable", body["detail"])
 }

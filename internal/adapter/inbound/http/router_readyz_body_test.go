@@ -114,10 +114,10 @@ func TestReadyz_OtherMethods_AreMethodNotAllowedProblems(t *testing.T) {
 			assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 			var prob map[string]any
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &prob), w.Body.String())
-			assert.Equal(t, "METHOD_NOT_ALLOWED", prob["code"])
+			assert.Equal(t, "METHOD_NOT_ALLOWED", prob["errorCode"])
 			assert.Equal(t, float64(http.StatusMethodNotAllowed), prob["status"])
 			assert.Equal(t, "/readyz", prob["instance"])
-			assert.Equal(t, "https://api.workflow.platform/errors/method-not-allowed", prob["type"])
+			assert.Equal(t, "https://errors.company.com/platform/method-not-allowed", prob["type"])
 		})
 	}
 }

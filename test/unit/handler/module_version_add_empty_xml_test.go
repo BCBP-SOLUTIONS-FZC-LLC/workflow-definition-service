@@ -54,12 +54,12 @@ func TestAddModuleVersion_BpmnXmlValue_DecidesWhetherTheServiceRuns(t *testing.T
 				return
 			}
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 			var resp struct {
 				InvalidParams []struct {
-					Name   string `json:"name"`
-					Reason string `json:"reason"`
-				} `json:"invalid_params"`
+					Name   string `json:"field"`
+					Reason string `json:"message"`
+				} `json:"validationErrors"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 			require.Len(t, resp.InvalidParams, 1)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,32 +15,6 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/port/mocks"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/service"
 )
-
-type sgbLogEntry struct {
-	msg    string
-	fields map[string]any
-}
-
-type sgbRecordingLogger struct {
-	mu     sync.Mutex
-	errors []sgbLogEntry
-}
-
-func (l *sgbRecordingLogger) Debug(string, map[string]any) { /* no-op */ }
-func (l *sgbRecordingLogger) Info(string, map[string]any)  { /* no-op */ }
-func (l *sgbRecordingLogger) Warn(string, map[string]any)  { /* no-op */ }
-func (l *sgbRecordingLogger) Fatal(string, map[string]any) { /* no-op */ }
-func (l *sgbRecordingLogger) Error(msg string, fields map[string]any) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.errors = append(l.errors, sgbLogEntry{msg: msg, fields: fields})
-}
-
-func (l *sgbRecordingLogger) recorded() []sgbLogEntry {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]sgbLogEntry(nil), l.errors...)
-}
 
 func TestDiscardDraft_RealService_RepositoryFailure_ReturnsMappedProblem(t *testing.T) {
 	t.Parallel()
@@ -61,7 +34,7 @@ func TestDiscardDraft_RealService_RepositoryFailure_ReturnsMappedProblem(t *test
 			lookupErr:    errors.New(rawDBText),
 			wantStatus:   http.StatusInternalServerError,
 			wantCode:     "INTERNAL_ERROR",
-			wantDetail:   "an unexpected error occurred",
+			wantDetail:   "",
 			wantNotInBdy: "corrupt",
 		},
 		{
@@ -69,7 +42,7 @@ func TestDiscardDraft_RealService_RepositoryFailure_ReturnsMappedProblem(t *test
 			deleteErr:    errors.New(rawDBText),
 			wantStatus:   http.StatusInternalServerError,
 			wantCode:     "INTERNAL_ERROR",
-			wantDetail:   "an unexpected error occurred",
+			wantDetail:   "",
 			wantNotInBdy: "corrupt",
 		},
 		{
@@ -101,28 +74,20 @@ func TestDiscardDraft_RealService_RepositoryFailure_ReturnsMappedProblem(t *test
 				versions.EXPECT().GetDraft(gomock.Any(), testTenantID, testWFID).Return(draft, nil)
 				versions.EXPECT().DeleteDraft(gomock.Any(), testTenantID, draft.ID).Return(tc.deleteErr)
 			}
-			log := &sgbRecordingLogger{}
 			svc := service.NewDraftService(service.DraftDeps{Versions: versions})
-			router := newRouter(handler.New(handler.Services{Drafts: svc, Log: log}))
+			router := newRouter(handler.New(handler.Services{Drafts: svc}))
 			path := "/api/v1/workflows/" + testWFID.String() + "/draft"
 
 			w := do(router, adminReq(http.MethodDelete, path, nil))
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			assert.Equal(t, float64(tc.wantStatus), prob["status"])
 			assert.NotContains(t, w.Body.String(), tc.wantNotInBdy)
 
-			entries := log.recorded()
-			require.Len(t, entries, 1, "a 5xx answer logs the failure once")
-			assert.Equal(t, tc.wantStatus, entries[0].fields["status"])
-			assert.Equal(t, tc.wantCode, entries[0].fields["code"])
-			assert.Equal(t, testTenantID.String(), entries[0].fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), entries[0].fields["user_id"])
-			assert.Equal(t, path, entries[0].fields["path"])
-			assert.Contains(t, fmt.Sprint(entries[0].fields["error"]), tc.wantNotInBdy, "the log keeps the real cause that the body hides")
+			requireOneAttachedCause(t, w, tc.wantNotInBdy)
 		})
 	}
 }

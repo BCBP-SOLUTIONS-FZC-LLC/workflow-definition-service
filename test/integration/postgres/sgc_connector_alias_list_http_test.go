@@ -128,7 +128,7 @@ func TestConnectorAliasList_DatabaseUnreachable_Returns503WithoutDriverText(t *t
 			require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 			var prob map[string]any
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &prob))
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 			assert.Equal(t, "an upstream dependency is temporarily unavailable", prob["detail"])
 			assert.NotContains(t, prob, "restCall")
 			assert.NotContains(t, w.Body.String(), "pool")

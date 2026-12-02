@@ -61,7 +61,9 @@ func TestInternalEvents_SchemaRegistryPayload_UndecodableIs502(t *testing.T) {
 			w := postEvent(rev, registryEnvelope("MembershipRevoked", framed))
 
 			assert.Equal(t, http.StatusBadGateway, w.Code, w.Body.String())
-			var resp struct{ Code string }
+			var resp struct {
+				Code string `json:"errorCode"`
+			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 			assert.Equal(t, "EVENT_DECODE_FAILED", resp.Code)
 			assert.False(t, rev.tenantCalled || rev.called)

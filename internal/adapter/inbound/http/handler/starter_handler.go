@@ -79,7 +79,7 @@ func (h *Handler) ListStarters(c *gin.Context) {
 
 	starters, total, err := h.starters.List(c.Request.Context(), tenantID, filter)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -132,7 +132,7 @@ func (h *Handler) CreateStarter(c *gin.Context) {
 	})
 	if err != nil {
 		h.logForbiddenXML(c, err)
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, toStarterResp(st))
@@ -165,7 +165,7 @@ func (h *Handler) CreateStarterFromWorkflowVersion(c *gin.Context) {
 	st, err := h.starters.CreateFromWorkflowVersion(c.Request.Context(), tenantID, userID, sourceVersionID,
 		service.CreateFromWorkflowVersionReq{Name: req.Name, Description: req.Description, Category: req.Category})
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, toStarterResp(st))
@@ -183,7 +183,7 @@ func (h *Handler) GetStarter(c *gin.Context) {
 
 	st, err := h.starters.Get(c.Request.Context(), tenantID, id)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, toStarterResp(st))
@@ -201,7 +201,7 @@ func (h *Handler) DeleteStarter(c *gin.Context) {
 
 	st, err := h.starters.Get(c.Request.Context(), tenantID, id)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	if st.Scope == domain.ScopeGlobal && !requirePlatformOperator(c) {
@@ -209,7 +209,7 @@ func (h *Handler) DeleteStarter(c *gin.Context) {
 	}
 
 	if err := h.starters.Delete(c.Request.Context(), tenantID, id); err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

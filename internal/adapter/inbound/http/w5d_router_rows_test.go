@@ -43,7 +43,7 @@ type w5dProblem struct {
 	Status   int    `json:"status"`
 	Detail   string `json:"detail"`
 	Instance string `json:"instance"`
-	Code     string `json:"code"`
+	Code     string `json:"errorCode"`
 }
 
 func w5dRouter(appEnv string, db DBPinger, cache Pinger) *Router {
@@ -107,7 +107,7 @@ func TestNewRouter_AnyEnvironmentButDev_RegistersNoDocumentationRoute(t *testing
 
 					require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 					p := w5dDecodeProblem(t, w)
-					assert.Equal(t, "NOT_FOUND", p.Code)
+					assert.Equal(t, "ROUTE_NOT_FOUND", p.Code)
 					assert.Equal(t, path, p.Instance)
 				})
 			}
@@ -277,9 +277,9 @@ func TestAsyncAPIRoute_SpecUnavailable_Returns500ProblemThatHidesTheCause(t *tes
 			require.Equal(t, http.StatusInternalServerError, w.Code)
 			p := w5dDecodeProblem(t, w)
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
-			assert.Equal(t, "https://api.workflow.platform/errors/internal-error", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/internal-error", p.Type)
 			assert.Equal(t, http.StatusInternalServerError, p.Status)
-			assert.Equal(t, "the AsyncAPI document is unavailable", p.Detail)
+			assert.Empty(t, p.Detail, "a 5xx carries no detail")
 			assert.Equal(t, "/asyncapi", p.Instance)
 			assert.NotContains(t, w.Body.String(), "asyncapi.yaml")
 			assert.NotContains(t, w.Body.String(), dir)
@@ -318,7 +318,7 @@ func TestInternalRoutes_WithoutTheSystemCallerIdentity_IsRefusedAsUnauthorized(t
 			require.Equal(t, http.StatusUnauthorized, w.Code)
 			p := w5dDecodeProblem(t, w)
 			assert.Equal(t, "UNAUTHORIZED", p.Code)
-			assert.Equal(t, "https://api.workflow.platform/errors/unauthorized", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/unauthorized", p.Type)
 			assert.Equal(t, "missing or invalid internal caller identity", p.Detail)
 			assert.Equal(t, "/api/v1/internal/events", p.Instance)
 		})
@@ -354,7 +354,7 @@ func TestPublicRoutes_NonJSONContentType_IsRefusedAsUnsupportedMediaType(t *test
 			require.Equal(t, http.StatusUnsupportedMediaType, w.Code, w.Body.String())
 			p := w5dDecodeProblem(t, w)
 			assert.Equal(t, "UNSUPPORTED_MEDIA_TYPE", p.Code)
-			assert.Equal(t, "https://api.workflow.platform/errors/unsupported-media-type", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/unsupported-media-type", p.Type)
 			assert.Equal(t, "Content-Type must be application/json", p.Detail)
 			assert.Equal(t, "/api/v1/workflows", p.Instance)
 		})

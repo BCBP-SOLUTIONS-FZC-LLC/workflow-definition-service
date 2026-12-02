@@ -141,10 +141,10 @@ func TestCreateStarter_NameOrBpmnXmlMissingOrEmpty_Returns400NamingEachField(t *
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w8dDecodeProblem(t, w)
-			assert.Equal(t, w8dTypeBadRequest, p.Type)
+			assert.Equal(t, wantProblemType("VALIDATION_FAILED"), p.Type)
 			assert.Equal(t, http.StatusBadRequest, p.Status)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w8dDetailBadBody, p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
 			assert.Equal(t, "/api/v1/starters", p.Instance)
 			got := make([]param, len(p.InvalidParams))
 			for i, ip := range p.InvalidParams {

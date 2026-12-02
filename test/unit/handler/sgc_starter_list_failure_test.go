@@ -48,19 +48,15 @@ func TestListStarters_StoreFailure_Returns500WithGenericBodyAndNoList(t *testing
 
 			require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-			assert.Equal(t, "an unexpected error occurred", prob["detail"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.NotContains(t, prob, "starters")
 			assert.NotContains(t, prob, "pagination")
 			assert.NotContains(t, w.Body.String(), "workflow_template")
 			assert.NotContains(t, w.Body.String(), "scan")
 			assert.Equal(t, []uuid.UUID{testTenantID}, gotTenants)
 
-			require.Len(t, log.errors, 1)
-			assert.Equal(t, "request failed", log.errors[0].msg)
-			assert.Equal(t, "INTERNAL_ERROR", log.errors[0].fields["code"])
-			assert.Equal(t, testTenantID.String(), log.errors[0].fields["tenant_id"])
-			assert.Contains(t, log.errors[0].fields["error"], "list starters")
+			requireOneAttachedCause(t, w, "list starters")
 		})
 	}
 }

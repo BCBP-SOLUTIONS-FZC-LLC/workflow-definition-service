@@ -50,10 +50,10 @@ func TestArchiveModule_InUse_Returns409WithTheUses(t *testing.T) {
 			assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 			assert.Equal(t, 1, archives)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "MODULE_IN_USE", prob["code"])
+			assert.Equal(t, "MODULE_IN_USE", prob["errorCode"])
 			assert.Equal(t, "Module In Use", prob["title"])
 			assert.Equal(t, float64(http.StatusConflict), prob["status"])
-			assert.Equal(t, "https://api.workflow.platform/errors/conflict", prob["type"])
+			assert.Equal(t, "https://errors.company.com/definition/module-in-use", prob["type"])
 			assert.Equal(t, "/api/v1/modules/"+testWFID.String(), prob["instance"])
 			assert.Equal(t, "the module is used by published workflow versions or workflow drafts; remove those uses before archiving it", prob["detail"])
 			assert.Equal(t, []any{
@@ -85,6 +85,6 @@ func TestArchiveModule_OtherConflicts_CarryNoUses(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, w.Code)
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "NO_ACTIVE_VERSION", prob["code"])
+	assert.Equal(t, "NO_ACTIVE_VERSION", prob["errorCode"])
 	assert.NotContains(t, prob, "uses")
 }

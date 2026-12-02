@@ -34,12 +34,12 @@ func TestUpdateDraft_BlankName_Returns422LikeCreateAndNeverReachesTheService(t *
 
 			require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 			var p struct {
-				Code          string `json:"code"`
+				Code          string `json:"errorCode"`
 				Detail        string `json:"detail"`
 				InvalidParams []struct {
-					Name   string `json:"name"`
-					Reason string `json:"reason"`
-				} `json:"invalid_params"`
+					Name   string `json:"field"`
+					Reason string `json:"message"`
+				} `json:"validationErrors"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p))
 			assert.Equal(t, "INVALID_INPUT", p.Code, "the same code as the blank-name rule on create")

@@ -59,8 +59,8 @@ func TestInternalEvents_BodyOverTheLimit_Returns413PayloadTooLargeAndCountsBadPa
 	require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	p := w6bDecodeProblem(t, w)
 	assert.Equal(t, "PAYLOAD_TOO_LARGE", p.Code)
-	assert.Equal(t, "https://api.workflow.platform/errors/payload-too-large", p.Type)
-	assert.Equal(t, "request body exceeds the 10 MB limit", p.Detail)
+	assert.Equal(t, "https://errors.company.com/platform/payload-too-large", p.Type)
+	assert.Equal(t, "The request body is too large.", p.Detail)
 	assert.Equal(t, w6bEventsPath, p.Instance)
 	assert.Equal(t, before+1, testutil.ToFloat64(counter), "the refusal is counted once under the unknown event type")
 }

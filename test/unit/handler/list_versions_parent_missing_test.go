@@ -34,7 +34,7 @@ func TestListVersions_RealService_WorkflowNotFound_Returns404WithoutListing(t *t
 
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "NOT_FOUND", prob["code"])
+	assert.Equal(t, "NOT_FOUND", prob["errorCode"])
 	assert.NotContains(t, prob, "versions")
 	assert.NotContains(t, prob, "pagination")
 }
@@ -52,7 +52,7 @@ func TestListModuleVersions_RealService_ModuleNotFound_Returns404WithoutListing(
 
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "NOT_FOUND", prob["code"])
+	assert.Equal(t, "NOT_FOUND", prob["errorCode"])
 	assert.NotContains(t, prob, "versions")
 	assert.NotContains(t, prob, "pagination")
 }

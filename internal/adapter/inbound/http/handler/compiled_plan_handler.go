@@ -46,7 +46,7 @@ func (h *Handler) GetCompiledPlan(c *gin.Context) {
 	ctx := pgcommon.WithGUCSet(c.Request.Context(), pgdomain.GUCSet{TenantID: tenantID.String()})
 	p, err := h.compiledPlans.Get(ctx, tenantID, versionID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, toCompiledPlanResp(p))

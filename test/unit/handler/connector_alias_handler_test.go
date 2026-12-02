@@ -19,6 +19,7 @@ import (
 func aliasRouter(h *handler.Handler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
+	r.Use(captureAttachedCauses())
 	httpadapter.RegisterInternalRoutes(r.Group("/api/v1/internal"), h)
 	return r
 }

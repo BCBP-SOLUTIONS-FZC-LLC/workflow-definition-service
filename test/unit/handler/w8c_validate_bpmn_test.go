@@ -38,7 +38,7 @@ func TestValidateBPMN_NoIdentityInContext_Returns500InternalProblemWithoutValida
 
 	w := do(newBareRouter(h), req(http.MethodPost, w8cValidatePath, map[string]any{"bpmn_xml": "<definitions/>"}))
 
-	prob := w8cAssertProblem(t, w, http.StatusInternalServerError, w8cTypeInternal, "INTERNAL_ERROR", "missing request context", w8cValidatePath)
+	prob := w8cAssertProblem(t, w, http.StatusInternalServerError, wantProblemType("INTERNAL_ERROR"), "INTERNAL_ERROR", "", w8cValidatePath)
 	assert.Equal(t, "Internal Server Error", prob["title"])
 	assert.Zero(t, spy.calls)
 }
@@ -93,13 +93,13 @@ func TestValidateBPMN_UnknownFieldInBody_Returns400NamingTheFieldWithoutValidati
 
 			w := do(newRouter(h), w8cRawReq(http.MethodPost, w8cValidatePath, tc.body, ""))
 
-			prob := w8cAssertProblem(t, w, http.StatusBadRequest, w8cTypeBadRequest, "BAD_REQUEST",
-				"request body has fields this endpoint does not define", w8cValidatePath)
-			params, _ := prob["invalid_params"].([]any)
+			prob := w8cAssertProblem(t, w, http.StatusBadRequest, wantProblemType("VALIDATION_FAILED"), "VALIDATION_FAILED",
+				"", w8cValidatePath)
+			params, _ := prob["validationErrors"].([]any)
 			require.Len(t, params, 1)
 			param := params[0].(map[string]any)
-			assert.Equal(t, tc.wantName, param["name"])
-			assert.Equal(t, "is not a known field", param["reason"])
+			assert.Equal(t, tc.wantName, param["field"])
+			assert.Equal(t, "is not a known field", param["message"])
 			assert.Zero(t, spy.calls, "a body with an unknown field is refused before any validation work")
 		})
 	}

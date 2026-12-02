@@ -27,12 +27,12 @@ import (
 )
 
 const (
-	w7bTypeInternal    = "https://api.workflow.platform/errors/internal-error"
-	w7bTypeUnavailable = "https://api.workflow.platform/errors/service-unavailable"
-	w7bTypeNotFound    = "https://api.workflow.platform/errors/not-found"
+	w7bTypeInternal    = "https://errors.company.com/platform/internal-error"
+	w7bTypeUnavailable = "https://errors.company.com/definition/upstream-unavailable"
+	w7bTypeNotFound    = "https://errors.company.com/platform/not-found"
 	w7bTypeConflict    = "https://api.workflow.platform/errors/conflict"
 
-	w7bDetailInternal    = "an unexpected error occurred"
+	w7bDetailInternal    = ""
 	w7bDetailUnavailable = "an upstream dependency is temporarily unavailable"
 )
 
@@ -42,34 +42,16 @@ type w7bProblem struct {
 	Status   int    `json:"status"`
 	Detail   string `json:"detail"`
 	Instance string `json:"instance"`
-	Code     string `json:"code"`
+	Code     string `json:"errorCode"`
 }
 
-type w7bLogLine struct {
-	msg    string
-	fields map[string]any
-}
+type w7bLog struct{}
 
-type w7bLog struct {
-	mu   sync.Mutex
-	errs []w7bLogLine
-}
-
-func (l *w7bLog) Debug(string, map[string]any) {}
-func (l *w7bLog) Info(string, map[string]any)  {}
-func (l *w7bLog) Warn(string, map[string]any)  {}
-func (l *w7bLog) Fatal(string, map[string]any) {}
-func (l *w7bLog) Error(msg string, fields map[string]any) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.errs = append(l.errs, w7bLogLine{msg: msg, fields: fields})
-}
-
-func (l *w7bLog) errors() []w7bLogLine {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]w7bLogLine(nil), l.errs...)
-}
+func (*w7bLog) Debug(string, map[string]any) {}
+func (*w7bLog) Info(string, map[string]any)  {}
+func (*w7bLog) Warn(string, map[string]any)  {}
+func (*w7bLog) Fatal(string, map[string]any) {}
+func (*w7bLog) Error(string, map[string]any) {}
 
 type w7bLimits struct {
 	mu    sync.Mutex
@@ -164,20 +146,6 @@ func w7bDecodeProblem(t *testing.T, w *httptest.ResponseRecorder) w7bProblem {
 	return p
 }
 
-func w7bRequireOneErrorLog(t *testing.T, log *w7bLog, status int, code, path, causeText string) {
-	t.Helper()
-	lines := log.errors()
-	require.Len(t, lines, 1, "a failure that answers %d is logged once", status)
-	assert.Equal(t, "request failed", lines[0].msg)
-	assert.EqualValues(t, status, lines[0].fields["status"])
-	assert.Equal(t, code, lines[0].fields["code"])
-	assert.Equal(t, testTenantID.String(), lines[0].fields["tenant_id"])
-	assert.Equal(t, testUserID.String(), lines[0].fields["user_id"])
-	assert.Equal(t, path, lines[0].fields["path"])
-	errText, _ := lines[0].fields["error"].(string)
-	assert.Contains(t, errText, causeText, "the log carries the cause the caller never sees")
-}
-
 func w7bAssertDetail(t *testing.T, got, want string, partial bool) {
 	t.Helper()
 	if partial {
@@ -236,7 +204,7 @@ func TestPublishVersionHTTP_FailureBeforeAnythingIsWritten_IsMappedToItsStatus(t
 			wantStatus:    http.StatusNotFound,
 			wantCode:      "NOT_FOUND",
 			wantType:      w7bTypeNotFound,
-			wantTitle:     "Resource Not Found",
+			wantTitle:     "Not Found",
 			wantDetail:    "resource not found",
 			partialDetail: true,
 		},
@@ -265,11 +233,10 @@ func TestPublishVersionHTTP_FailureBeforeAnythingIsWritten_IsMappedToItsStatus(t
 				Detail: p.Detail, Instance: w7bVersionPath("publish"), Code: tc.wantCode,
 			}, p)
 			if tc.wantLogged != "" {
-				w7bRequireOneErrorLog(t, f.log, tc.wantStatus, tc.wantCode, w7bVersionPath("publish"), tc.wantLogged)
+				requireOneAttachedCause(t, w, tc.wantLogged)
 				assert.NotContains(t, w.Body.String(), "w7b", "the cause stays out of the response")
 				return
 			}
-			assert.Empty(t, f.log.errors(), "a 404 is not logged as a failure")
 		})
 	}
 }
@@ -348,10 +315,9 @@ func TestCloneVersionHTTP_SourceLookupFails_IsMappedAndNothingElseRuns(t *testin
 			assert.Empty(t, limits.planCodes(), "the plan is not looked up for a source that cannot be read")
 			assert.Empty(t, f.outcomes(), "no transaction is opened")
 			if tc.wantLogged == "" {
-				assert.Empty(t, f.log.errors(), "a 404 is not logged as a failure")
 				return
 			}
-			w7bRequireOneErrorLog(t, f.log, tc.wantStatus, tc.wantCode, w7bVersionPath("clone"), tc.wantLogged)
+			requireOneAttachedCause(t, w, tc.wantLogged)
 			assert.NotContains(t, w.Body.String(), "w7b", "the cause stays out of the response")
 		})
 	}
@@ -408,7 +374,7 @@ func TestCloneVersionHTTP_StepOfTheTransactionFails_IsMappedAndTheTransactionEnd
 			wantWorkflow: true,
 			wantStatus:   http.StatusConflict,
 			wantCode:     "DUPLICATE_TEMPLATE_KEY",
-			wantType:     w7bTypeConflict,
+			wantType:     wantProblemType("DUPLICATE_TEMPLATE_KEY"),
 			wantDetail:   "already exists",
 			partial:      true,
 		},
@@ -484,10 +450,9 @@ func TestCloneVersionHTTP_StepOfTheTransactionFails_IsMappedAndTheTransactionEnd
 				assert.Equal(t, domain.VersionStatusDraft, createdVersion.Status)
 			}
 			if tc.wantLogged == "" {
-				assert.Empty(t, f.log.errors(), "a 409 is not logged as a failure")
 				return
 			}
-			w7bRequireOneErrorLog(t, f.log, tc.wantStatus, tc.wantCode, w7bVersionPath("clone"), tc.wantLogged)
+			requireOneAttachedCause(t, w, tc.wantLogged)
 			assert.NotContains(t, w.Body.String(), "w7b", "the cause stays out of the response")
 		})
 	}
@@ -552,7 +517,7 @@ func TestPromoteVersionHTTP_FirstActivationWithoutAUsablePlanLimit_AnswersUnavai
 			assert.NotContains(t, w.Body.String(), "w7b", "the cause stays out of the response")
 			assert.Equal(t, tc.wantReads, reader.calls.Load(), "the plan table is read only when there is a plan code to look up")
 			assert.Empty(t, f.outcomes(), "no transaction is opened, so no active version is written")
-			w7bRequireOneErrorLog(t, f.log, http.StatusServiceUnavailable, "UPSTREAM_UNAVAILABLE", w7bVersionPath("promote"), tc.wantLogged)
+			requireOneAttachedCause(t, w, tc.wantLogged)
 		})
 	}
 }
@@ -588,7 +553,7 @@ func TestPromoteVersionHTTP_FirstActivationOnAnUnlimitedPlan_ReadsTheDraftFirstT
 	outcomes := f.outcomes()
 	require.Len(t, outcomes, 1)
 	assert.NoError(t, outcomes[0])
-	assert.Empty(t, f.log.errors())
+	requireNoAttachedCause(t, w)
 }
 
 func TestPromoteVersionHTTP_QuotaCheckStepFails_IsMappedAndTheActivationIsNotWritten(t *testing.T) {
@@ -669,7 +634,7 @@ func TestPromoteVersionHTTP_QuotaCheckStepFails_IsMappedAndTheActivationIsNotWri
 			outcomes := f.outcomes()
 			require.Len(t, outcomes, 1)
 			require.Error(t, outcomes[0], "the transaction ends in the error, so the activation is rolled back")
-			w7bRequireOneErrorLog(t, f.log, tc.wantStatus, tc.wantCode, w7bVersionPath("promote"), tc.wantLogged)
+			requireOneAttachedCause(t, w, tc.wantLogged)
 		})
 	}
 }

@@ -30,10 +30,10 @@ func TestListEndpoints_RefuseBadPaging(t *testing.T) {
 
 				require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 				var resp struct {
-					Code          string `json:"code"`
+					Code          string `json:"errorCode"`
 					InvalidParams []struct {
-						Name string `json:"name"`
-					} `json:"invalid_params"`
+						Name string `json:"field"`
+					} `json:"validationErrors"`
 				}
 				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 				assert.Equal(t, "INVALID_INPUT", resp.Code)
@@ -49,7 +49,9 @@ func TestListEndpoints_ReportEveryBadParameter(t *testing.T) {
 	w := do(newRouter(h), req(http.MethodGet, "/api/v1/workflows?page=x&limit=y", nil))
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	var resp struct {
-		InvalidParams []struct{ Name string } `json:"invalid_params"`
+		InvalidParams []struct {
+			Name string `json:"field"`
+		} `json:"validationErrors"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	assert.Len(t, resp.InvalidParams, 2)

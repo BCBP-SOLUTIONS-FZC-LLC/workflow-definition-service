@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	w11aTypeBadRequest = "https://api.workflow.platform/errors/bad-request"
-	w11aTypeInternal   = "https://api.workflow.platform/errors/internal-error"
+	w11aTypeBadRequest = "https://errors.company.com/platform/bad-request"
+	w11aTypeInternal   = "https://errors.company.com/platform/internal-error"
 )
 
 func w11aDraftPath() string {
@@ -66,16 +66,16 @@ func TestCreateStarterFromWorkflowVersion_BadBody_Returns400ProblemNamingOnlyThe
 	}{
 		{
 			name: "body is not json", body: `{"name": `,
-			wantDetail: "request body is not valid JSON",
+			wantDetail: "The request body is not valid JSON.",
 		},
 		{
 			name: "name is a number", body: `{"name": 4017}`,
-			wantDetail: "request body has a field of the wrong type",
-			wantParams: []param{{"name", "has the wrong type"}},
+			wantDetail: "",
+			wantParams: []param{{"name", "must be a string"}},
 		},
 		{
 			name: "name is an empty string", body: `{"name": ""}`,
-			wantDetail: "request body has missing or invalid fields",
+			wantDetail: "",
 			wantParams: []param{{"name", "is required"}},
 		},
 	}
@@ -98,29 +98,26 @@ func TestCreateStarterFromWorkflowVersion_BadBody_Returns400ProblemNamingOnlyThe
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, w11aTypeBadRequest, prob["type"])
+			assert.Equal(t, wantProblemType("VALIDATION_FAILED"), prob["type"])
 			assert.EqualValues(t, http.StatusBadRequest, prob["status"])
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			assert.Equal(t, "/api/v1/starters/from-workflow-version/"+testVerID.String(), prob["instance"])
 			if tc.wantParams == nil {
-				assert.NotContains(t, prob, "invalid_params")
+				assert.NotContains(t, prob, "validationErrors")
 			} else {
-				raw, ok := prob["invalid_params"].([]any)
-				require.True(t, ok, "invalid_params = %v", prob["invalid_params"])
+				raw, ok := prob["validationErrors"].([]any)
+				require.True(t, ok, "invalid_params = %v", prob["validationErrors"])
 				var got []param
 				for _, item := range raw {
 					m := item.(map[string]any)
-					got = append(got, param{fmt.Sprint(m["name"]), fmt.Sprint(m["reason"])})
+					got = append(got, param{fmt.Sprint(m["field"]), fmt.Sprint(m["message"])})
 				}
 				assert.Equal(t, tc.wantParams, got)
 			}
 			assert.NotContains(t, w.Body.String(), "4017")
 			assert.NotContains(t, w.Body.String(), "createStarterFromWorkflowVersionReq")
 			assert.Zero(t, calls, "the service is not reached")
-			warned := log.warnLines("invalid request body")
-			require.Len(t, warned, 1, "the raw bind error is logged once, not returned")
-			assert.Equal(t, "/api/v1/starters/from-workflow-version/:version_id", warned[0].fields["path"])
 		})
 	}
 }
@@ -330,18 +327,11 @@ func TestGetDraft_UnrecognisedServiceError_Returns500WithoutTheInternalTextAndLo
 			prob := decodeProblem(t, w)
 			assert.Equal(t, w11aTypeInternal, prob["type"])
 			assert.EqualValues(t, http.StatusInternalServerError, prob["status"])
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-			assert.Equal(t, "an unexpected error occurred", prob["detail"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.Equal(t, w11aDraftPath(), prob["instance"])
 			assert.NotContains(t, w.Body.String(), leaked)
-			logged := log.errorLines("request failed")
-			require.Len(t, logged, 1)
-			assert.EqualValues(t, http.StatusInternalServerError, logged[0].fields["status"])
-			assert.Equal(t, "INTERNAL_ERROR", logged[0].fields["code"])
-			assert.Equal(t, testTenantID.String(), logged[0].fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), logged[0].fields["user_id"])
-			assert.Equal(t, w11aDraftPath(), logged[0].fields["path"])
-			assert.Contains(t, fmt.Sprint(logged[0].fields["error"]), leaked)
+			requireOneAttachedCause(t, w, leaked)
 		})
 	}
 }
@@ -362,8 +352,8 @@ func TestGetDraft_NoIdentityOnTheRequest_Returns500MissingRequestContextWithoutR
 	prob := decodeProblem(t, w)
 	assert.Equal(t, w11aTypeInternal, prob["type"])
 	assert.EqualValues(t, http.StatusInternalServerError, prob["status"])
-	assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-	assert.Equal(t, "missing request context", prob["detail"])
+	assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+	assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 	assert.Equal(t, w11aDraftPath(), prob["instance"])
 	assert.Zero(t, calls)
 }
@@ -382,12 +372,12 @@ func TestGetDraft_IdNotAUUID_Returns400WithTheFixedDetailAndReadsNothing(t *test
 
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, w11aTypeBadRequest, prob["type"])
+	assert.Equal(t, wantProblemType("BAD_REQUEST"), prob["type"])
 	assert.EqualValues(t, http.StatusBadRequest, prob["status"])
-	assert.Equal(t, "BAD_REQUEST", prob["code"])
+	assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 	assert.Equal(t, "invalid id: not a valid UUID", prob["detail"])
 	assert.Equal(t, "/api/v1/workflows/not-a-uuid/draft", prob["instance"])
-	assert.NotContains(t, prob, "invalid_params")
+	assert.NotContains(t, prob, "validationErrors")
 	assert.Zero(t, calls)
 }
 

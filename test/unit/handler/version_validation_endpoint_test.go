@@ -48,8 +48,8 @@ func TestGetVersionValidation_MalformedPathIDs_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			assert.Zero(t, reads, "a malformed id must not reach the version lookup")
 		})
 	}
@@ -69,8 +69,8 @@ func TestGetVersionValidation_NoIdentityInContext_Returns500(t *testing.T) {
 
 	require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-	assert.Equal(t, "missing request context", prob["detail"])
+	assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+	assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 	assert.Zero(t, reads, "without an identity nothing is read")
 }
 
@@ -178,7 +178,7 @@ func TestGetVersionValidation_ModuleResolution_ReportsThroughRealValidationServi
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			if tc.wantStatus != http.StatusOK {
-				assert.Equal(t, tc.wantCode, decodeProblem(t, w)["code"])
+				assert.Equal(t, tc.wantCode, decodeProblem(t, w)["errorCode"])
 				return
 			}
 			body := decodeProblem(t, w)

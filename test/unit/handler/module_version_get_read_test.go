@@ -69,8 +69,8 @@ func TestGetModuleVersion_MalformedPathIDs_Returns400WithoutLookup(t *testing.T)
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 		})
 	}
 }
@@ -207,7 +207,7 @@ func TestGetModuleVersion_LookupFailure_MapsToProblem(t *testing.T) {
 			repoErr:    errors.New("scan row: unexpected column type"),
 			wantStatus: http.StatusInternalServerError,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
+			wantDetail: "",
 			wantLogged: true,
 		},
 	}
@@ -223,14 +223,12 @@ func TestGetModuleVersion_LookupFailure_MapsToProblem(t *testing.T) {
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
 			if tc.wantDetail != "" {
-				assert.Equal(t, tc.wantDetail, prob["detail"])
+				assert.Equal(t, tc.wantDetail, detailOf(prob))
 			}
 			if tc.wantLogged {
-				assert.Equal(t, []string{"request failed"}, logger.errorCalls)
-			} else {
-				assert.Empty(t, logger.errorCalls)
+				requireOneAttachedCause(t, w, tc.repoErr.Error())
 			}
 		})
 	}

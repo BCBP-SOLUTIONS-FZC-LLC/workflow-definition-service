@@ -67,8 +67,8 @@ func TestW8aGetVersionValidation_StoredForbiddenConstruct_Is400AndWarnsWithCalle
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_BPMN_XML", prob["code"])
-			assert.Equal(t, "https://api.workflow.platform/errors/bad-request", prob["type"])
+			assert.Equal(t, "INVALID_BPMN_XML", prob["errorCode"])
+			assert.Equal(t, "https://errors.company.com/definition/invalid-bpmn-xml", prob["type"])
 			assert.Equal(t, path, prob["instance"])
 			assert.EqualValues(t, http.StatusBadRequest, prob["status"])
 			assert.NotContains(t, w.Body.String(), "ENTITY", "the stored document is not echoed")
@@ -276,8 +276,8 @@ func TestW8aWriteConnectorCredential_RoleDecidesWhoMayWrite(t *testing.T) {
 			}
 			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "FORBIDDEN", prob["code"])
-			assert.Equal(t, "https://api.workflow.platform/errors/forbidden", prob["type"])
+			assert.Equal(t, "FORBIDDEN", prob["errorCode"])
+			assert.Equal(t, "https://errors.company.com/platform/forbidden", prob["type"])
 			assert.Equal(t, path, prob["instance"])
 			assert.Equal(t, "caller lacks tenant_admin/tenant_owner role", prob["detail"])
 			assert.False(t, strings.Contains(w.Body.String(), "zzq-secret-value"))

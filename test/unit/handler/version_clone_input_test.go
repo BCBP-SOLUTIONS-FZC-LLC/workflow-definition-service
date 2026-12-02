@@ -50,13 +50,13 @@ type invalidParamBody struct {
 
 func invalidParamsOf(t *testing.T, prob map[string]any) []invalidParamBody {
 	t.Helper()
-	raw, _ := prob["invalid_params"].([]any)
+	raw, _ := prob["validationErrors"].([]any)
 	var out []invalidParamBody
 	for _, item := range raw {
 		m, ok := item.(map[string]any)
 		require.True(t, ok)
-		name, _ := m["name"].(string)
-		reason, _ := m["reason"].(string)
+		name, _ := m["field"].(string)
+		reason, _ := m["message"].(string)
 		out = append(out, invalidParamBody{Name: name, Reason: reason})
 	}
 	return out
@@ -112,7 +112,7 @@ func TestCloneVersion_OverLongFields_Returns422(t *testing.T) {
 
 			require.Equal(t, http.StatusUnprocessableEntity, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			assert.Equal(t, tc.want, invalidParamsOf(t, prob))
 			assert.Zero(t, calls.calls, "an over-long request must not reach the service")
 		})
@@ -146,18 +146,18 @@ func TestCloneVersion_MalformedBody_Returns400(t *testing.T) {
 		wantDetail string
 		wantParams []invalidParamBody
 	}{
-		{name: "invalid JSON", body: `{"new_key": `, wantDetail: "request body is not valid JSON"},
-		{name: "empty body", body: ``, wantDetail: "request body is not valid JSON"},
+		{name: "invalid JSON", body: `{"new_key": `, wantDetail: "The request body is not valid JSON."},
+		{name: "empty body", body: ``, wantDetail: "The request body is empty."},
 		{
 			name:       "trailing data after the JSON value",
 			body:       `{"new_key":"k","new_name":"n"} {"new_key":"x"}`,
-			wantDetail: "request body is not valid JSON",
+			wantDetail: "The request body has data after its JSON value.",
 		},
 		{
 			name:       "new_key as a number",
 			body:       `{"new_key":42,"new_name":"n"}`,
-			wantDetail: "request body has a field of the wrong type",
-			wantParams: []invalidParamBody{{"new_key", "has the wrong type"}},
+			wantDetail: "",
+			wantParams: []invalidParamBody{{"new_key", "must be a string"}},
 		},
 	}
 	for _, tc := range cases {
@@ -170,8 +170,8 @@ func TestCloneVersion_MalformedBody_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			assert.Equal(t, tc.wantParams, invalidParamsOf(t, prob))
 			assert.Zero(t, calls.calls, "a malformed request must not reach the service")
 		})

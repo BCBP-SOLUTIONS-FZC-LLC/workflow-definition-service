@@ -34,7 +34,7 @@ func (h *Handler) ValidateBPMN(c *gin.Context) {
 	isValid, errs, err := h.validation.Validate(c.Request.Context(), tenantID, req.BPMNXML)
 	if err != nil {
 		h.logForbiddenXML(c, err)
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -73,14 +73,14 @@ func (h *Handler) GetVersionValidation(c *gin.Context) {
 
 	v, err := h.versions.Get(c.Request.Context(), tenantID, workflowID, versionID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
 	isValid, errs, err := h.validation.ValidateVersion(c.Request.Context(), tenantID, v)
 	if err != nil {
 		h.logForbiddenXML(c, err)
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 

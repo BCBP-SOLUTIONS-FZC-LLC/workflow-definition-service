@@ -43,35 +43,35 @@ func TestGetWorkflow_RealService_RepositoryFailure_ReturnsProblem(t *testing.T) 
 			lookupErr:      domain.ErrNotFound,
 			wantStatus:     http.StatusNotFound,
 			wantCode:       "NOT_FOUND",
-			wantTypeSuffix: "/errors/not-found",
+			wantTypeSuffix: "/platform/not-found",
 		},
 		{
 			name:           "database unavailable on the workflow lookup",
 			lookupErr:      fmt.Errorf("%w: connection refused", domain.ErrUpstreamUnavailable),
 			wantStatus:     http.StatusServiceUnavailable,
 			wantCode:       "UPSTREAM_UNAVAILABLE",
-			wantTypeSuffix: "/errors/service-unavailable",
+			wantTypeSuffix: "/definition/upstream-unavailable",
 		},
 		{
 			name:           "unexpected database error on the workflow lookup",
 			lookupErr:      errors.New("pq: relation workflow is corrupt"),
 			wantStatus:     http.StatusInternalServerError,
 			wantCode:       "INTERNAL_ERROR",
-			wantTypeSuffix: "/errors/internal-error",
+			wantTypeSuffix: "/platform/internal-error",
 		},
 		{
 			name:           "database unavailable on the version list",
 			listErr:        fmt.Errorf("%w: connection refused", domain.ErrUpstreamUnavailable),
 			wantStatus:     http.StatusServiceUnavailable,
 			wantCode:       "UPSTREAM_UNAVAILABLE",
-			wantTypeSuffix: "/errors/service-unavailable",
+			wantTypeSuffix: "/definition/upstream-unavailable",
 		},
 		{
 			name:           "unexpected database error on the version list",
 			listErr:        errors.New("pq: relation workflow_version is corrupt"),
 			wantStatus:     http.StatusInternalServerError,
 			wantCode:       "INTERNAL_ERROR",
-			wantTypeSuffix: "/errors/internal-error",
+			wantTypeSuffix: "/platform/internal-error",
 		},
 	}
 	for _, tc := range cases {
@@ -89,7 +89,7 @@ func TestGetWorkflow_RealService_RepositoryFailure_ReturnsProblem(t *testing.T) 
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
 			problemType, isString := prob["type"].(string)
 			require.True(t, isString, "type = %v", prob["type"])
 			assert.True(t, strings.HasSuffix(problemType, tc.wantTypeSuffix), problemType)

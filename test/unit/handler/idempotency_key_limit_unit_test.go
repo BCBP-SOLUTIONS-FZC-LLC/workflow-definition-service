@@ -32,7 +32,7 @@ func TestWithIdempotency_KeyLimitIsCountedInBytesAndTheMessageSaysBytes(t *testi
 			require.Equal(t, tc.want, w.Code, w.Body.String())
 			if tc.want == http.StatusBadRequest {
 				prob := decodeProblem(t, w)
-				assert.Equal(t, "BAD_REQUEST", prob["code"])
+				assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 				assert.Equal(t, "Idempotency-Key must be at most 256 bytes", prob["detail"])
 			}
 		})

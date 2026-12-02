@@ -18,8 +18,8 @@ func TestSaveDraft_BPMNXMLThatIsNotWellFormed_Is400InvalidBPMNXML(t *testing.T) 
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			problem := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_BPMN_XML", problem["code"])
-			assert.Equal(t, "https://api.workflow.platform/errors/bad-request", problem["type"])
+			assert.Equal(t, "INVALID_BPMN_XML", problem["errorCode"])
+			assert.Equal(t, "https://errors.company.com/definition/invalid-bpmn-xml", problem["type"])
 		})
 	}
 }

@@ -21,9 +21,9 @@ import (
 
 const (
 	w8bCredentialPath        = "/api/v1/connectors/credentials"
-	w8bBadRequestProblemType = "https://api.workflow.platform/errors/bad-request"
-	w8bUnavailableType       = "https://api.workflow.platform/errors/service-unavailable"
-	w8bInternalType          = "https://api.workflow.platform/errors/internal-error"
+	w8bBadRequestProblemType = "https://errors.company.com/platform/bad-request"
+	w8bUnavailableType       = "https://errors.company.com/definition/upstream-unavailable"
+	w8bInternalType          = "https://errors.company.com/platform/internal-error"
 )
 
 type w8bCredentialCall struct {
@@ -105,7 +105,7 @@ func w8bAssertProblem(t *testing.T, w *httptest.ResponseRecorder, status int, pr
 	assert.Contains(t, w.Header().Get("Content-Type"), "application/problem+json")
 	prob := decodeProblem(t, w)
 	assert.Equal(t, problemType, prob["type"])
-	assert.Equal(t, code, prob["code"])
+	assert.Equal(t, code, prob["errorCode"])
 	assert.EqualValues(t, status, prob["status"])
 	assert.Equal(t, w8bCredentialPath, prob["instance"])
 	return prob
@@ -113,7 +113,7 @@ func w8bAssertProblem(t *testing.T, w *httptest.ResponseRecorder, status int, pr
 
 func w8bInvalidParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem carries invalid_params: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, p := range raw {
@@ -156,12 +156,12 @@ func TestWriteConnectorCredentialW8b_RequiredFieldMissingNullOrEmpty_Returns400N
 
 			w := do(router, w8bCredentialRequest(body))
 
-			prob := w8bAssertProblem(t, w, http.StatusBadRequest, w8bBadRequestProblemType, "BAD_REQUEST")
-			assert.Equal(t, "request body has missing or invalid fields", prob["detail"])
+			prob := w8bAssertProblem(t, w, http.StatusBadRequest, wantProblemType("VALIDATION_FAILED"), "VALIDATION_FAILED")
+			assert.NotContains(t, prob, "detail")
 			params := w8bInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, tc.field, params[0]["name"])
-			assert.Equal(t, "is required", params[0]["reason"])
+			assert.Equal(t, tc.field, params[0]["field"])
+			assert.Equal(t, "is required", params[0]["message"])
 			assert.Empty(t, svc.calls(), "a body with a required field missing must not reach the service")
 			assert.Empty(t, log.recordedErrors())
 		})
@@ -189,12 +189,12 @@ func TestWriteConnectorCredentialW8b_SeveralRequiredFieldsAbsent_ListsEachInFiel
 
 			w := do(router, w8bCredentialRequest(tc.body))
 
-			prob := w8bAssertProblem(t, w, http.StatusBadRequest, w8bBadRequestProblemType, "BAD_REQUEST")
+			prob := w8bAssertProblem(t, w, http.StatusBadRequest, wantProblemType("VALIDATION_FAILED"), "VALIDATION_FAILED")
 			params := w8bInvalidParams(t, prob)
 			require.Len(t, params, len(tc.wantNames))
 			for i, name := range tc.wantNames {
-				assert.Equal(t, name, params[i]["name"])
-				assert.Equal(t, "is required", params[i]["reason"])
+				assert.Equal(t, name, params[i]["field"])
+				assert.Equal(t, "is required", params[i]["message"])
 			}
 			assert.Empty(t, svc.calls())
 		})
@@ -233,12 +233,12 @@ func TestWriteConnectorCredentialW8b_NonStringField_Returns400NamingTheField(t *
 
 			w := do(router, w8bCredentialRequest(body))
 
-			prob := w8bAssertProblem(t, w, http.StatusBadRequest, w8bBadRequestProblemType, "BAD_REQUEST")
-			assert.Equal(t, "request body has a field of the wrong type", prob["detail"])
+			prob := w8bAssertProblem(t, w, http.StatusBadRequest, wantProblemType("VALIDATION_FAILED"), "VALIDATION_FAILED")
+			assert.NotContains(t, prob, "detail")
 			params := w8bInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, tc.field, params[0]["name"])
-			assert.Equal(t, "has the wrong type", params[0]["reason"])
+			assert.Equal(t, tc.field, params[0]["field"])
+			assert.Equal(t, "must be a string", params[0]["message"])
 			assert.Empty(t, svc.calls())
 		})
 	}
@@ -265,12 +265,12 @@ func TestWriteConnectorCredentialW8b_ExtraBodyField_Returns400NamingTheExtraFiel
 
 			w := do(router, w8bCredentialRequest(body))
 
-			prob := w8bAssertProblem(t, w, http.StatusBadRequest, w8bBadRequestProblemType, "BAD_REQUEST")
-			assert.Equal(t, "request body has fields this endpoint does not define", prob["detail"])
+			prob := w8bAssertProblem(t, w, http.StatusBadRequest, wantProblemType("VALIDATION_FAILED"), "VALIDATION_FAILED")
+			assert.NotContains(t, prob, "detail")
 			params := w8bInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, tc.extra, params[0]["name"])
-			assert.Equal(t, "is not a known field", params[0]["reason"])
+			assert.Equal(t, tc.extra, params[0]["field"])
+			assert.Equal(t, "is not a known field", params[0]["message"])
 			assert.Empty(t, svc.calls(), "a body with an unknown member must not reach the service")
 		})
 	}
@@ -328,7 +328,7 @@ func TestWriteConnectorCredentialW8b_ServiceServerError_AnswersAProblemAndLogsOn
 			wantStatus: http.StatusInternalServerError,
 			wantType:   w8bInternalType,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
+			wantDetail: "",
 		},
 	}
 	for _, tc := range cases {
@@ -342,20 +342,12 @@ func TestWriteConnectorCredentialW8b_ServiceServerError_AnswersAProblemAndLogsOn
 			w := do(router, w8bCredentialRequest(body))
 
 			prob := w8bAssertProblem(t, w, tc.wantStatus, tc.wantType, tc.wantCode)
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			assert.NotContains(t, w.Body.String(), "10.0.0.9")
 			assert.NotContains(t, w.Body.String(), "sg-live-abc")
 
-			entries := log.recordedErrors()
-			require.Len(t, entries, 1, "a server error is logged exactly once")
-			assert.Equal(t, "request failed", entries[0].msg)
-			assert.EqualValues(t, tc.wantStatus, entries[0].fields["status"])
-			assert.Equal(t, tc.wantCode, entries[0].fields["code"])
-			assert.Equal(t, testTenantID.String(), entries[0].fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), entries[0].fields["user_id"])
-			assert.Equal(t, w8bCredentialPath, entries[0].fields["path"])
-			assert.Contains(t, fmt.Sprint(entries[0].fields["error"]), rawCause, "the log keeps the cause the body hides")
-			assert.NotContains(t, fmt.Sprint(entries[0].fields), "sg-live-abc", "the secret value is never logged")
+			requireOneAttachedCause(t, w, rawCause)
+			assert.NotContains(t, fmt.Sprint(attachedCauses(w)), "sg-live-abc", "the secret value never travels with the cause")
 		})
 	}
 }
@@ -370,7 +362,7 @@ func TestWriteConnectorCredentialW8b_ServiceClientError_AnswersAProblemWithoutAn
 
 	w := do(router, w8bCredentialRequest(body))
 
-	prob := w8bAssertProblem(t, w, http.StatusBadRequest, w8bBadRequestProblemType, "INVALID_INPUT")
+	prob := w8bAssertProblem(t, w, http.StatusBadRequest, wantProblemType("INVALID_INPUT"), "INVALID_INPUT")
 	assert.Equal(t, "write credential: invalid connector credential input", prob["detail"])
 	assert.Empty(t, log.recordedErrors(), "a refusal caused by the caller is not an error log line")
 }

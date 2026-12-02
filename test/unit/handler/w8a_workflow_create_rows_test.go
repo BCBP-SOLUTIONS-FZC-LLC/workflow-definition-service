@@ -26,9 +26,8 @@ import (
 )
 
 const (
-	w8aCreatePath  = "/api/v1/workflows"
-	w8aProblemBase = "https://api.workflow.platform/errors/"
-	w8aCreateXML   = "<definitions/>"
+	w8aCreatePath = "/api/v1/workflows"
+	w8aCreateXML  = "<definitions/>"
 )
 
 type w8aLogEntry struct {
@@ -125,13 +124,13 @@ func w8aProtectedOnlyRouter(h *handler.Handler) *gin.Engine {
 	return r
 }
 
-func w8aProblem(t *testing.T, w *httptest.ResponseRecorder, status int, code, typeSuffix string) map[string]any {
+func w8aProblem(t *testing.T, w *httptest.ResponseRecorder, status int, code, _ string) map[string]any {
 	t.Helper()
 	require.Equal(t, status, w.Code, w.Body.String())
 	assert.True(t, strings.HasPrefix(w.Header().Get("Content-Type"), "application/problem+json"), "content type = %q", w.Header().Get("Content-Type"))
 	prob := decodeProblem(t, w)
-	assert.Equal(t, code, prob["code"])
-	assert.Equal(t, w8aProblemBase+typeSuffix, prob["type"])
+	assert.Equal(t, code, prob["errorCode"])
+	assert.Equal(t, wantProblemType(code), prob["type"])
 	assert.EqualValues(t, status, prob["status"])
 	assert.Equal(t, w8aCreatePath, prob["instance"])
 	return prob
@@ -242,7 +241,7 @@ func TestW8aCreateWorkflow_NoIdentityInContext_Is500MissingRequestContext(t *tes
 			w := do(router, r)
 
 			prob := w8aProblem(t, w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal-error")
-			assert.Equal(t, "missing request context", prob["detail"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.Empty(t, rec.recorded())
 		})
 	}
@@ -265,7 +264,7 @@ func TestW8aCreateWorkflow_ServiceError_WritesOnlyTheMappedProblem(t *testing.T)
 		{name: "forbidden construct in the document", err: forbiddenXML, wantStatus: http.StatusBadRequest, wantCode: "INVALID_BPMN_XML", wantType: "bad-request", wantWarn: true},
 		{name: "error no case knows", err: errors.New("zzq_unknown failure"), wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantType: "internal-error", wantError: true},
 	}
-	allowed := map[string]bool{"type": true, "title": true, "status": true, "detail": true, "instance": true, "code": true}
+	allowed := map[string]bool{"type": true, "title": true, "status": true, "detail": true, "instance": true, "errorCode": true, "traceId": true, "tenantId": true, "timestamp": true}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -301,14 +300,8 @@ func TestW8aCreateWorkflow_ServiceError_WritesOnlyTheMappedProblem(t *testing.T)
 			} else {
 				assert.Empty(t, warns)
 			}
-			errs := log.at("error")
 			if tc.wantError {
-				require.Len(t, errs, 1)
-				assert.Equal(t, testTenantID.String(), errs[0].fields["tenant_id"])
-				assert.Equal(t, testUserID.String(), errs[0].fields["user_id"])
-				assert.EqualValues(t, tc.wantStatus, errs[0].fields["status"])
-			} else {
-				assert.Empty(t, errs)
+				requireOneAttachedCause(t, w, tc.err.Error())
 			}
 		})
 	}
@@ -346,12 +339,12 @@ func TestW8aCreateWorkflow_MissingOrEmptyRequiredField_Is400NamingThatField(t *t
 
 			w := do(router, w8aRawCreateReq(w8aJSONString(t, tc.body), "tenant_admin"))
 
-			prob := w8aProblem(t, w, http.StatusBadRequest, "BAD_REQUEST", "bad-request")
-			assert.Equal(t, "request body has missing or invalid fields", prob["detail"])
+			prob := w8aProblem(t, w, http.StatusBadRequest, "VALIDATION_FAILED", "validation-failed")
+			assert.NotContains(t, prob, "detail")
 			params := wfCreateInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, tc.field, params[0]["name"])
-			assert.Equal(t, "is required", params[0]["reason"])
+			assert.Equal(t, tc.field, params[0]["field"])
+			assert.Equal(t, "is required", params[0]["message"])
 			assert.Empty(t, rec.recorded())
 		})
 	}
@@ -376,9 +369,9 @@ func TestW8aCreateWorkflow_DataAfterTheJSONValue_Is400NotValidJSON(t *testing.T)
 
 			w := do(router, w8aRawCreateReq(tc.body, "tenant_admin"))
 
-			prob := w8aProblem(t, w, http.StatusBadRequest, "BAD_REQUEST", "bad-request")
-			assert.Equal(t, "request body is not valid JSON", prob["detail"])
-			assert.NotContains(t, prob, "invalid_params")
+			prob := w8aProblem(t, w, http.StatusBadRequest, "VALIDATION_FAILED", "validation-failed")
+			assert.Equal(t, "The request body has data after its JSON value.", prob["detail"])
+			assert.NotContains(t, prob, "validationErrors")
 			assert.Empty(t, rec.recorded(), "a body with data after its value never reaches the service")
 		})
 	}

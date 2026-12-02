@@ -28,7 +28,7 @@ func (h *Handler) GetDraft(c *gin.Context) {
 
 	draft, err := h.drafts.Get(c.Request.Context(), tenantID, workflowID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -48,7 +48,7 @@ func (h *Handler) InitDraft(c *gin.Context) {
 
 	draft, err := h.drafts.Init(c.Request.Context(), tenantID, userID, workflowID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -96,7 +96,7 @@ func (h *Handler) UpdateDraft(c *gin.Context) {
 		RecordVersion: req.RecordVersion,
 	})
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -122,7 +122,7 @@ func (h *Handler) DiscardDraft(c *gin.Context) {
 	}
 
 	if err := h.drafts.Discard(c.Request.Context(), tenantID, workflowID); err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 

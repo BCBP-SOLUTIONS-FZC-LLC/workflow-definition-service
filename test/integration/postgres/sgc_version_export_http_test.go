@@ -86,7 +86,7 @@ func TestVersionExport_ArchivedVersionOfAnotherTenant_IsNotFoundAndOwnerGetsTheX
 
 		require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 		assert.Contains(t, w.Header().Get("Content-Type"), "application/problem+json")
-		assert.Contains(t, w.Body.String(), `"code":"NOT_FOUND"`)
+		assert.Contains(t, w.Body.String(), `"errorCode":"NOT_FOUND"`)
 		assert.Empty(t, w.Header().Get("Content-Disposition"))
 		assert.NotContains(t, w.Body.String(), "sgc-archived-export")
 	})
@@ -95,7 +95,7 @@ func TestVersionExport_ArchivedVersionOfAnotherTenant_IsNotFoundAndOwnerGetsTheX
 		w := sgCExportGet(sgCExportRouter(otherPool), ownerTenant, ownerUser, wf.ID, archived.ID)
 
 		require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
-		assert.Contains(t, w.Body.String(), `"code":"NOT_FOUND"`)
+		assert.Contains(t, w.Body.String(), `"errorCode":"NOT_FOUND"`)
 		assert.NotContains(t, w.Body.String(), "sgc-archived-export")
 	})
 }

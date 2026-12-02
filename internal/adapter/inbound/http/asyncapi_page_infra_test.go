@@ -19,7 +19,7 @@ import (
 type asyncInfraProblem struct {
 	Type     string `json:"type"`
 	Status   int    `json:"status"`
-	Code     string `json:"code"`
+	Code     string `json:"errorCode"`
 	Detail   string `json:"detail"`
 	Instance string `json:"instance"`
 }
@@ -77,8 +77,8 @@ func TestAsyncAPIHandler_UnparsableSpecFile_Returns500ProblemWithoutTheCause(t *
 			var p asyncInfraProblem
 			require.NoError(t, json.Unmarshal([]byte(body), &p), body)
 			assert.Equal(t, "INTERNAL_ERROR", p.Code)
-			assert.Equal(t, "https://api.workflow.platform/errors/internal-error", p.Type)
-			assert.Equal(t, "the AsyncAPI document is unavailable", p.Detail)
+			assert.Equal(t, "https://errors.company.com/platform/internal-error", p.Type)
+			assert.Empty(t, p.Detail, "a 5xx carries no detail")
 			assert.NotContains(t, body, "yaml")
 			assert.NotContains(t, body, "unmarshal")
 			assert.NotContains(t, body, "line ")

@@ -12,6 +12,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/adapter/inbound/http/handler"
 	httpmiddleware "github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/adapter/inbound/http/middleware"
@@ -78,8 +79,6 @@ func NewRouter(cfg RouterConfig) *Router {
 	}
 
 	r.Use(refuseEncodedSlash)
-	r.NoRoute(handler.NotFound)
-	r.NoMethod(handler.MethodNotAllowed)
 	r.GET("/healthz", gincommon.HealthHandler())
 	draining := &atomic.Bool{}
 	r.GET("/readyz", readyzHandler(cfg.DB, cfg.Cache, draining, cfg.Log))
@@ -125,8 +124,7 @@ func NewRouter(cfg RouterConfig) *Router {
 // route of this service takes a slash inside a segment.
 func refuseEncodedSlash(c *gin.Context) {
 	if strings.Contains(strings.ToLower(c.Request.URL.RawPath), "%2f") {
-		handler.NotFound(c)
-		c.Abort()
+		gincommon.AbortWithProblem(c, problem.NewNotFoundError("No route matches the request path.").WithCode("ROUTE_NOT_FOUND"))
 		return
 	}
 	c.Next()

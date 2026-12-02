@@ -113,7 +113,7 @@ func starterCreateCalls(callIDs ...string) []domain.ModuleCall {
 
 func starterCreateInvalidParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, p := range raw {
@@ -190,13 +190,13 @@ func TestStarterCreate_FieldLengths_OverTheLimitIsRefusedNamed(t *testing.T) {
 
 			require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			assert.Equal(t, "request fields exceed maximum length", prob["detail"])
 			params := starterCreateInvalidParams(t, prob)
 			require.Len(t, params, len(tc.want))
 			for i, want := range tc.want {
-				assert.Equal(t, want.name, params[i]["name"])
-				assert.Equal(t, want.reason, params[i]["reason"])
+				assert.Equal(t, want.name, params[i]["field"])
+				assert.Equal(t, want.reason, params[i]["message"])
 			}
 			assert.False(t, called, "an over-long field is rejected before the service runs")
 		})
@@ -249,19 +249,19 @@ func TestStarterCreate_MalformedBody_Returns400(t *testing.T) {
 		wantDetail string
 		wantParams []map[string]any
 	}{
-		{name: "invalid JSON", raw: `{"name": "Review", "bpmn_xml": `, wantDetail: "request body is not valid JSON"},
-		{name: "not an object", raw: `nope`, wantDetail: "request body is not valid JSON"},
-		{name: "empty body", raw: ``, wantDetail: "request body is not valid JSON"},
+		{name: "invalid JSON", raw: `{"name": "Review", "bpmn_xml": `, wantDetail: "The request body is not valid JSON."},
+		{name: "not an object", raw: `nope`, wantDetail: "The request body is not valid JSON."},
+		{name: "empty body", raw: ``, wantDetail: "The request body is empty."},
 		{
 			name:       "data after the JSON value",
 			raw:        `{"name":"Review","bpmn_xml":"<bpmn/>"} {"name":"again"}`,
-			wantDetail: "request body is not valid JSON",
+			wantDetail: "The request body has data after its JSON value.",
 		},
 		{
 			name:       "a field of the wrong type",
 			raw:        `{"name":123,"bpmn_xml":"<bpmn/>"}`,
-			wantDetail: "request body has a field of the wrong type",
-			wantParams: []map[string]any{{"name": "name", "reason": "has the wrong type"}},
+			wantDetail: "",
+			wantParams: []map[string]any{{"field": "name", "message": "must be a string"}},
 		},
 	}
 	for _, tc := range cases {
@@ -278,16 +278,16 @@ func TestStarterCreate_MalformedBody_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			if tc.wantParams == nil {
-				assert.Nil(t, prob["invalid_params"])
+				assert.Nil(t, prob["validationErrors"])
 			} else {
 				params := starterCreateInvalidParams(t, prob)
 				require.Len(t, params, len(tc.wantParams))
 				for i, want := range tc.wantParams {
-					assert.Equal(t, want["name"], params[i]["name"])
-					assert.Equal(t, want["reason"], params[i]["reason"])
+					assert.Equal(t, want["field"], params[i]["field"])
+					assert.Equal(t, want["message"], params[i]["message"])
 				}
 			}
 			assert.False(t, called, "a body that cannot be read never reaches the service")
@@ -316,8 +316,8 @@ func TestStarterCreate_BodyOverTenMegabytes_Returns413(t *testing.T) {
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "PAYLOAD_TOO_LARGE", prob["code"])
-	assert.Equal(t, "request body exceeds the 10 MB limit", prob["detail"])
+	assert.Equal(t, "PAYLOAD_TOO_LARGE", prob["errorCode"])
+	assert.Equal(t, "The request body is too large.", prob["detail"])
 	assert.False(t, called)
 }
 
@@ -331,12 +331,12 @@ func TestStarterCreate_UnresolvedCall_Returns422AndStoresNothing(t *testing.T) {
 
 		require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 		prob := decodeProblem(t, rec)
-		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 		params := starterCreateInvalidParams(t, prob)
 		require.Len(t, params, 1)
-		assert.Equal(t, "Call_1", params[0]["name"])
-		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-		assert.Contains(t, params[0]["reason"], "Process_Missing")
+		assert.Equal(t, "Call_1", params[0]["field"])
+		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+		assert.Contains(t, params[0]["message"], "Process_Missing")
 	})
 
 	t.Run("global starter calling a module that exists only for a tenant", func(t *testing.T) {
@@ -348,11 +348,11 @@ func TestStarterCreate_UnresolvedCall_Returns422AndStoresNothing(t *testing.T) {
 
 		require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 		prob := decodeProblem(t, rec)
-		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 		params := starterCreateInvalidParams(t, prob)
 		require.Len(t, params, 1)
-		assert.Equal(t, "Call_Tenant", params[0]["name"])
-		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
+		assert.Equal(t, "Call_Tenant", params[0]["field"])
+		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
 	})
 
 	t.Run("a called module that itself calls a missing module is reported on the starter's call", func(t *testing.T) {
@@ -373,13 +373,13 @@ func TestStarterCreate_UnresolvedCall_Returns422AndStoresNothing(t *testing.T) {
 
 		require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 		prob := decodeProblem(t, rec)
-		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 		params := starterCreateInvalidParams(t, prob)
 		require.Len(t, params, 1)
-		assert.Equal(t, "Call_Root", params[0]["name"])
-		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-		assert.Contains(t, params[0]["reason"], "Process_A")
-		assert.Contains(t, params[0]["reason"], "Process_B")
+		assert.Equal(t, "Call_Root", params[0]["field"])
+		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+		assert.Contains(t, params[0]["message"], "Process_A")
+		assert.Contains(t, params[0]["message"], "Process_B")
 	})
 
 	t.Run("two calls naming the same missing module are reported once each after one lookup", func(t *testing.T) {
@@ -391,12 +391,13 @@ func TestStarterCreate_UnresolvedCall_Returns422AndStoresNothing(t *testing.T) {
 		rec := do(w.router, adminReq(http.MethodPost, starterCreatePath, starterCreateBody("")))
 
 		require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
-		params := starterCreateInvalidParams(t, decodeProblem(t, rec))
+		prob := decodeProblem(t, rec)
+		params := starterCreateInvalidParams(t, prob)
 		require.Len(t, params, 2)
-		assert.Equal(t, "Call_A", params[0]["name"])
-		assert.Equal(t, "Call_B", params[1]["name"])
-		for _, p := range params {
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", p["code"])
+		assert.Equal(t, "Call_A", params[0]["field"])
+		assert.Equal(t, "Call_B", params[1]["field"])
+		for _, e := range bpmnErrorsOf(t, prob) {
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", e["code"])
 		}
 	})
 }
@@ -412,11 +413,15 @@ func TestStarterCreate_CallIssuesFromTheCompiler_Returns422WithThoseIssues(t *te
 
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	prob := decodeProblem(t, rec)
-	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 	params := starterCreateInvalidParams(t, prob)
 	require.Len(t, params, 2)
-	assert.Equal(t, map[string]any{"name": "Call_1", "reason": "first call is malformed", "code": "CALL_ISSUE_ONE"}, params[0])
-	assert.Equal(t, map[string]any{"name": "Call_2", "reason": "second call is malformed", "code": "CALL_ISSUE_TWO"}, params[1])
+	assert.Equal(t, map[string]any{"field": "Call_1", "message": "first call is malformed"}, params[0])
+	assert.Equal(t, map[string]any{"field": "Call_2", "message": "second call is malformed"}, params[1])
+	assert.Equal(t, []map[string]any{
+		{"element": "Call_1", "code": "CALL_ISSUE_ONE", "message": "first call is malformed"},
+		{"element": "Call_2", "code": "CALL_ISSUE_TWO", "message": "second call is malformed"},
+	}, bpmnErrorsOf(t, prob))
 }
 
 func TestStarterCreate_BlockingErrorBesideWarnings_Returns422(t *testing.T) {
@@ -432,10 +437,10 @@ func TestStarterCreate_BlockingErrorBesideWarnings_Returns422(t *testing.T) {
 
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	prob := decodeProblem(t, rec)
-	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 	var codes []any
-	for _, p := range starterCreateInvalidParams(t, prob) {
-		codes = append(codes, p["code"])
+	for _, e := range bpmnErrorsOf(t, prob) {
+		codes = append(codes, e["code"])
 	}
 	assert.Contains(t, codes, string(domain.BPMNErrNoStartEvent))
 }
@@ -471,7 +476,7 @@ func TestStarterCreate_BPMNRefusedByTheCompiler_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 			prob := decodeProblem(t, rec)
-			assert.Equal(t, "INVALID_BPMN_XML", prob["code"])
+			assert.Equal(t, "INVALID_BPMN_XML", prob["errorCode"])
 			assert.Equal(t, "the BPMN document could not be parsed", prob["detail"])
 			assert.NotContains(t, rec.Body.String(), "unexpected EOF", "the parser text is not sent to the caller")
 			assert.Empty(t, w.log.warnings("forbidden XML construct rejected"), "a plain parse failure is not logged as an attack")
@@ -488,7 +493,7 @@ func TestStarterCreate_ForbiddenXMLConstruct_Returns400AndLogsTheCaller(t *testi
 
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	prob := decodeProblem(t, rec)
-	assert.Equal(t, "INVALID_BPMN_XML", prob["code"])
+	assert.Equal(t, "INVALID_BPMN_XML", prob["errorCode"])
 	assert.Equal(t, "the BPMN document could not be parsed", prob["detail"])
 	assert.NotContains(t, rec.Body.String(), "DOCTYPE", "the rejected construct is not echoed to the caller")
 	logged := w.log.warnings("forbidden XML construct rejected")
@@ -530,7 +535,7 @@ func TestStarterCreate_ModuleLookupFailure_MapsToTheDependencyStatus(t *testing.
 			rec := do(w.router, adminReq(http.MethodPost, starterCreatePath, starterCreateBody("")))
 
 			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
-			assert.Equal(t, tc.wantCode, decodeProblem(t, rec)["code"])
+			assert.Equal(t, tc.wantCode, decodeProblem(t, rec)["errorCode"])
 			assert.NotContains(t, rec.Body.String(), tc.leakedText)
 		})
 	}

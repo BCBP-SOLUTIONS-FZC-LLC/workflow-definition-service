@@ -110,14 +110,14 @@ func TestUpdateDraft_NameAndDescriptionLengthLimits(t *testing.T) {
 
 			assert.Nil(t, got, "a refused request never reaches the draft service")
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
-			params, ok := prob["invalid_params"].([]any)
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
+			params, ok := prob["validationErrors"].([]any)
 			require.True(t, ok, "invalid_params present: %v", prob)
 			require.Len(t, params, len(tc.wantInvalid))
 			for i, p := range params {
 				entry := p.(map[string]any)
-				assert.Equal(t, tc.wantInvalid[i], entry["name"])
-				assert.Equal(t, tc.wantReasons[i], entry["reason"])
+				assert.Equal(t, tc.wantInvalid[i], entry["field"])
+				assert.Equal(t, tc.wantReasons[i], entry["message"])
 			}
 		})
 	}
@@ -147,8 +147,8 @@ func TestUpdateDraft_UnexpectedFailure_Returns500WithoutLeakingTheCause(t *testi
 
 			require.Equal(t, http.StatusInternalServerError, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-			assert.Equal(t, "an unexpected error occurred", prob["detail"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.NotContains(t, w.Body.String(), "disk exploded")
 		})
 	}

@@ -70,7 +70,7 @@ func TestWriteConnectorCredential_FieldNameLength_AcceptsTheCapAndRefusesOneOver
 				return
 			}
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			assert.Equal(t, float64(http.StatusBadRequest), prob["status"])
 			detail, _ := prob["detail"].(string)
 			assert.Contains(t, detail, "field_name must match")

@@ -70,7 +70,7 @@ func TestGetCompiledPlan_VersionOwnedByAnotherTenant_Returns404AndTheOwnerStillR
 
 	require.Equal(t, http.StatusNotFound, cross.Code, cross.Body.String())
 	var prob struct {
-		Code string `json:"code"`
+		Code string `json:"errorCode"`
 	}
 	require.NoError(t, json.Unmarshal(cross.Body.Bytes(), &prob))
 	assert.Equal(t, "NOT_FOUND", prob.Code)

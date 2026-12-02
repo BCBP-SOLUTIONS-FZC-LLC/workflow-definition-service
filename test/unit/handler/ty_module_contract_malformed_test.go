@@ -43,8 +43,8 @@ func TestGetModuleContract_StoredXMLCannotBeParsed_Returns400WithoutTheParserTex
 
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "INVALID_BPMN_XML", prob["code"])
+	assert.Equal(t, "INVALID_BPMN_XML", prob["errorCode"])
 	assert.Equal(t, "the BPMN document could not be parsed", prob["detail"])
 	assert.NotContains(t, w.Body.String(), parserText)
-	assert.NotContains(t, prob, "invalid_params")
+	assert.NotContains(t, prob, "validationErrors")
 }

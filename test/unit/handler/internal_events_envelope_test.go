@@ -55,7 +55,7 @@ func TestInternalEvents_UnreadableEnvelope_400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 			assert.Equal(t, "invalid event envelope", prob["detail"])
 			assert.False(t, rev.called || rev.tenantCalled, "an unreadable envelope must not reach the service")
 			assert.Empty(t, off.recorded)
@@ -82,8 +82,8 @@ func TestInternalEvents_ReturnedTenantRecordingFailure_500(t *testing.T) {
 
 			require.Equal(t, http.StatusInternalServerError, w.Code, "a failed write must be redelivered, not acknowledged")
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-			assert.Equal(t, "failed to process event", prob["detail"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.NotContains(t, w.Body.String(), "db down")
 			assert.Equal(t, []uuid.UUID{ieTenantID}, off.returned)
 			assert.Empty(t, off.recorded)
@@ -117,8 +117,8 @@ func TestInternalEvents_ServiceErrorWithoutALogger_500(t *testing.T) {
 
 			require.Equal(t, http.StatusInternalServerError, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-			assert.Equal(t, "failed to process event", prob["detail"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.NotContains(t, w.Body.String(), "db failure")
 			assert.True(t, rev.called || rev.tenantCalled, "the failure must come from the service, not from validation")
 		})

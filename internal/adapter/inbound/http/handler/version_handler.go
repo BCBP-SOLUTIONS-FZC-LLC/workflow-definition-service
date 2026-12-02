@@ -115,7 +115,7 @@ func (h *Handler) ListVersions(c *gin.Context) {
 
 	versions, total, err := h.versions.List(c.Request.Context(), tenantID, workflowID, page, limit)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -151,7 +151,7 @@ func (h *Handler) GetVersion(c *gin.Context) {
 
 	v, err := h.versions.Get(c.Request.Context(), tenantID, workflowID, versionID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -183,7 +183,7 @@ func (h *Handler) PublishVersion(c *gin.Context) {
 
 	v, err := h.versions.Publish(c.Request.Context(), tenantID, userID, workflowID, versionID, req.ForcePublishStructural)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -232,7 +232,7 @@ func (h *Handler) CloneVersion(c *gin.Context) {
 		NewDescription: req.NewDescription,
 	})
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -263,7 +263,7 @@ func (h *Handler) PromoteVersion(c *gin.Context) {
 
 	promoted, err := h.versions.Promote(c.Request.Context(), tenantID, userID, workflowID, versionID, c.GetHeader("x-plan"))
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -293,7 +293,7 @@ func (h *Handler) ExportBPMN(c *gin.Context) {
 
 	bpmnXML, filename, err := h.versions.Export(c.Request.Context(), tenantID, workflowID, versionID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -324,7 +324,7 @@ func (h *Handler) GetVersionDiff(c *gin.Context) {
 
 	result, err := h.versions.Diff(c.Request.Context(), tenantID, workflowID, baseVersionID, targetVersionID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 

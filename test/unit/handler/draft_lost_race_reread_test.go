@@ -48,7 +48,7 @@ func TestUpdateDraft_RealService_LostSaveRace_AnswerFollowsTheReread(t *testing.
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
 			if tc.wantVersion {
 				assert.EqualValues(t, 8, prob["current_record_version"])
 			} else {

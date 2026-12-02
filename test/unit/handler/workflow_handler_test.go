@@ -136,7 +136,7 @@ func TestCreateWorkflow_BindError(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	var prob map[string]any
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&prob))
-	assert.Equal(t, "BAD_REQUEST", prob["code"])
+	assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
 }
 
 func TestCreateWorkflow_DuplicateKey(t *testing.T) {

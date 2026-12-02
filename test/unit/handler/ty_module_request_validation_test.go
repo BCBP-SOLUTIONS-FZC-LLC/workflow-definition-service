@@ -15,19 +15,19 @@ import (
 )
 
 type tyInvalidParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 func tyInvalidParams(t *testing.T, prob map[string]any) []tyInvalidParam {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	out := make([]tyInvalidParam, len(raw))
 	for i, p := range raw {
 		entry, ok := p.(map[string]any)
 		require.True(t, ok)
-		out[i] = tyInvalidParam{Name: entry["name"].(string), Reason: entry["reason"].(string)}
+		out[i] = tyInvalidParam{Name: entry["field"].(string), Reason: entry["message"].(string)}
 	}
 	return out
 }
@@ -69,7 +69,7 @@ func TestListModules_BadPageOrLimit_Returns400NamingTheParameterAndNeverCallsThe
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			assert.Equal(t, []tyInvalidParam{{Name: tc.wantName, Reason: tc.wantReason}}, tyInvalidParams(t, prob))
 			assert.Zero(t, calls, "the service must not be called")
 		})
@@ -116,7 +116,7 @@ func TestCreateModule_RequiredFieldMissingNullOrEmpty_Returns400NamingTheJSONFie
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
 			assert.Equal(t, tc.wantParams, tyInvalidParams(t, prob))
 			assert.Zero(t, calls, "the service must not be called")
 		})

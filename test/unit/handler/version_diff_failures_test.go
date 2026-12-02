@@ -107,8 +107,8 @@ func TestGetVersionDiff_VersionWithoutAUsablePlan_ReturnsAValidationProblem(t *t
 			status:      domain.VersionStatusPublished,
 			moduleCalls: []domain.ModuleCall{{CallID: "CA_1", ProcessID: "Process_Review"}},
 			wantParams: []map[string]any{{
-				"name": "CA_1", "code": "UNRESOLVED_CALLED_ELEMENT",
-				"reason": `call names module "Process_Review", which is not a published, unarchived module this tenant can call`,
+				"field": "CA_1", "code": "UNRESOLVED_CALLED_ELEMENT",
+				"message": `call names module "Process_Review", which is not a published, unarchived module this tenant can call`,
 			}},
 		},
 		{
@@ -117,8 +117,8 @@ func TestGetVersionDiff_VersionWithoutAUsablePlan_ReturnsAValidationProblem(t *t
 			moduleCalls: []domain.ModuleCall{{CallID: "CA_2", ProcessID: "Process_Review", VersionNumber: 7}},
 			snapshot:    []domain.ModuleRef{{ModuleID: uuid.New(), VersionID: uuid.New(), ProcessID: "Process_Review", VersionNumber: 3}},
 			wantParams: []map[string]any{{
-				"name": "CA_2", "code": "UNRESOLVED_CALLED_ELEMENT",
-				"reason": `call names module "Process_Review" version 7, which does not exist or was never published, or the module is archived`,
+				"field": "CA_2", "code": "UNRESOLVED_CALLED_ELEMENT",
+				"message": `call names module "Process_Review" version 7, which does not exist or was never published, or the module is archived`,
 			}},
 		},
 		{
@@ -126,7 +126,7 @@ func TestGetVersionDiff_VersionWithoutAUsablePlan_ReturnsAValidationProblem(t *t
 			status:     domain.VersionStatusDraft,
 			callIssues: []domain.BPMNValidationError{callIssue},
 			wantParams: []map[string]any{{
-				"name": "CA_9", "code": "CALL_TARGET_INVALID", "reason": "call is missing its called element",
+				"field": "CA_9", "code": "CALL_TARGET_INVALID", "message": "call is missing its called element",
 			}},
 		},
 	}
@@ -146,14 +146,9 @@ func TestGetVersionDiff_VersionWithoutAUsablePlan_ReturnsAValidationProblem(t *t
 
 			require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+			assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 			assert.Equal(t, "BPMN semantic or structural validation failed.", prob["detail"])
-			params, ok := prob["invalid_params"].([]any)
-			require.True(t, ok, "invalid_params missing: %s", w.Body.String())
-			require.Len(t, params, len(tc.wantParams))
-			for i, want := range tc.wantParams {
-				assert.Equal(t, want, params[i])
-			}
+			assertBPMNFindings(t, prob, tc.wantParams)
 		})
 	}
 }
@@ -171,14 +166,16 @@ func TestGetVersionDiff_BpmnThatFailsCompilation_ReturnsAValidationProblemPerIss
 
 	require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
-	params, ok := prob["invalid_params"].([]any)
+	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
+	params, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "invalid_params missing: %s", w.Body.String())
 	require.NotEmpty(t, params)
 	first, ok := params[0].(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, "MISSING_NAMESPACE", first["code"])
-	assert.Contains(t, first["reason"], "Zeebe namespace")
+	assert.Contains(t, first["message"], "Zeebe namespace")
+	firstElement := bpmnErrorsOf(t, prob)[0]
+	assert.Equal(t, "MISSING_NAMESPACE", firstElement["code"])
+	assert.Equal(t, first["field"], firstElement["element"])
 }
 
 func TestGetVersionDiff_CompiledMainPlanMissing_Returns500WithoutLeakingTheCause(t *testing.T) {
@@ -201,8 +198,8 @@ func TestGetVersionDiff_CompiledMainPlanMissing_Returns500WithoutLeakingTheCause
 
 	require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-	assert.Equal(t, "an unexpected error occurred", prob["detail"])
+	assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+	assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 	assert.NotContains(t, w.Body.String(), "Process_Main")
 }
 
@@ -267,10 +264,10 @@ func TestGetVersionDiff_DatabaseUnavailable_Returns503(t *testing.T) {
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 			assert.Equal(t, "an upstream dependency is temporarily unavailable", prob["detail"])
 			assert.NotContains(t, w.Body.String(), "connection refused", "driver text stays out of the response")
-			assert.NotContains(t, w.Body.String(), "invalid_params", "an outage is not a validation problem")
+			assert.NotContains(t, w.Body.String(), "validationErrors", "an outage is not a validation problem")
 		})
 	}
 }

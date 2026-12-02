@@ -91,7 +91,7 @@ func TestLimitRequestBody_ExceedsLimit_Returns413(t *testing.T) {
 	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 	var resp map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	assert.Equal(t, "PAYLOAD_TOO_LARGE", resp["code"])
+	assert.Equal(t, "PAYLOAD_TOO_LARGE", resp["errorCode"])
 }
 
 func TestRequireIdentity_MissingContext_FailsClosedAndLogs(t *testing.T) {
@@ -173,8 +173,8 @@ func TestRequireIdentityHeaders_AbsentOrBlankIsRefusedInTheServiceFormat(t *test
 			assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 			var body map[string]any
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-			assert.Equal(t, "UNAUTHORIZED", body["code"])
-			assert.Equal(t, tc.wantDetail, body["detail"])
+			assert.Equal(t, "UNAUTHORIZED", body["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(body))
 			assert.Equal(t, []string{"auth: request rejected"}, logger.warnCalls)
 		})
 	}

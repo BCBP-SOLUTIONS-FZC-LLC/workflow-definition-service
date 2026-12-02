@@ -152,7 +152,7 @@ func TestUpdateDraft_HTTP_ADatabaseFailureOnTheDraftReadOrWrite_IsMappedAndTheDr
 			wantStatus: http.StatusInternalServerError,
 			wantType:   w10bProblemInternal,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
+			wantDetail: "",
 		},
 		{
 			name: "the connection is lost during the draft update",

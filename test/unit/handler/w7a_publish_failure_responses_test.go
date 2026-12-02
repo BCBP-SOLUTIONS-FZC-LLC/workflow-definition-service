@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 
@@ -28,37 +29,19 @@ const (
 	w7aDraftXML    = "<w7a-draft/>"
 	w7aActiveXML   = "<w7a-active/>"
 	w7aArtifact    = "w7a-artifact-hash"
-	w7aProblemBase = "https://api.workflow.platform/errors/"
-	w7aGenericText = "an unexpected error occurred"
+	w7aGenericText = ""
 )
 
 type w7aLog struct {
 	testkit.FakeLogger
-	mu     sync.Mutex
-	infos  []string
-	errors []map[string]any
+	mu    sync.Mutex
+	infos []string
 }
 
 func (l *w7aLog) Info(msg string, _ map[string]any) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.infos = append(l.infos, msg)
-}
-
-func (l *w7aLog) Error(msg string, fields map[string]any) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	entry := map[string]any{"message": msg}
-	for k, v := range fields {
-		entry[k] = v
-	}
-	l.errors = append(l.errors, entry)
-}
-
-func (l *w7aLog) loggedErrors() []map[string]any {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]map[string]any(nil), l.errors...)
 }
 
 func (l *w7aLog) publishedLines() int {
@@ -144,20 +127,19 @@ func (r *w7aRig) expectTransaction() {
 		})
 }
 
-func w7aPublish(rig *w7aRig) (*http.Request, int, map[string]any, string) {
-	r := adminReq(http.MethodPost, w7aPublishPath(), nil)
-	w := do(rig.router, r)
+func w7aPublish(rig *w7aRig) (*httptest.ResponseRecorder, int, map[string]any, string) {
+	w := do(rig.router, adminReq(http.MethodPost, w7aPublishPath(), nil))
 	var body map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
-	return r, w.Code, body, w.Header().Get("Content-Type")
+	return w, w.Code, body, w.Header().Get("Content-Type")
 }
 
-func w7aAssertProblem(t *testing.T, status int, body map[string]any, contentType string, wantStatus int, wantType, wantCode string) {
+func w7aAssertProblem(t *testing.T, status int, body map[string]any, contentType string, wantStatus int, _, wantCode string) {
 	t.Helper()
 	require.Equal(t, wantStatus, status, "%v", body)
 	assert.Equal(t, "application/problem+json", contentType)
-	assert.Equal(t, w7aProblemBase+wantType, body["type"])
-	assert.Equal(t, wantCode, body["code"])
+	assert.Equal(t, wantProblemType(wantCode), body["type"])
+	assert.Equal(t, wantCode, body["errorCode"])
 	assert.EqualValues(t, wantStatus, body["status"])
 	assert.Equal(t, w7aPublishPath(), body["instance"])
 }
@@ -177,17 +159,13 @@ func TestPublishVersion_CollaborationWhoseMainPlanIsNotAmongItsPlans_Returns500A
 	collab.MainPlan = "w7a-absent"
 	rig.expectDraftCompiles(collab)
 
-	_, status, body, contentType := w7aPublish(rig)
+	w, status, body, contentType := w7aPublish(rig)
 
 	w7aAssertProblem(t, status, body, contentType, http.StatusInternalServerError, "internal-error", "INTERNAL_ERROR")
-	assert.Equal(t, w7aGenericText, body["detail"])
+	assert.Equal(t, w7aGenericText, detailOf(body))
 	assert.NotContains(t, fmt.Sprint(body), "w7a-absent")
-	logged := rig.log.loggedErrors()
-	require.Len(t, logged, 1)
-	assert.Equal(t, "request failed", logged[0]["message"])
-	assert.EqualValues(t, http.StatusInternalServerError, logged[0]["status"])
-	assert.Contains(t, logged[0]["error"], "compile bpmn")
-	assert.Contains(t, logged[0]["error"], "w7a-absent")
+	requireOneAttachedCause(t, w, "compile bpmn")
+	requireOneAttachedCause(t, w, "w7a-absent")
 	assert.Zero(t, rig.log.publishedLines())
 }
 
@@ -217,7 +195,6 @@ func TestPublishVersion_DefaultAssigneeThatIsNotAUUIDv7_Returns422AssigneeInelig
 			w7aAssertProblem(t, status, body, contentType, http.StatusUnprocessableEntity, "validation-failed", "ASSIGNEE_INELIGIBLE")
 			assert.Contains(t, body["detail"], "invalid assignee UUID "+tc.assignee)
 			assert.Zero(t, rig.log.publishedLines())
-			assert.Empty(t, rig.log.loggedErrors(), "a refusal is not a server error")
 		})
 	}
 }
@@ -288,15 +265,13 @@ func TestPublishVersion_ActiveVersionThatCannotBeCompiledForANonValidationReason
 	}, nil)
 	rig.compiler.EXPECT().ModuleCalls(gomock.Any(), w7aActiveXML).Return(nil, nil, errors.New(cause))
 
-	_, status, body, contentType := w7aPublish(rig)
+	w, status, body, contentType := w7aPublish(rig)
 
 	w7aAssertProblem(t, status, body, contentType, http.StatusInternalServerError, "internal-error", "INTERNAL_ERROR")
-	assert.Equal(t, w7aGenericText, body["detail"])
+	assert.Equal(t, w7aGenericText, detailOf(body))
 	assert.NotContains(t, fmt.Sprint(body), cause)
-	logged := rig.log.loggedErrors()
-	require.Len(t, logged, 1)
-	assert.Contains(t, logged[0]["error"], "compile active version for divergence check")
-	assert.Contains(t, logged[0]["error"], cause)
+	requireOneAttachedCause(t, w, "compile active version for divergence check")
+	requireOneAttachedCause(t, w, cause)
 	assert.Zero(t, rig.log.publishedLines())
 }
 
@@ -354,17 +329,15 @@ func TestPublishVersion_AWriteInsideTheTransactionFails_Returns500RollsBackAndRu
 				rig.workflows.EXPECT().UpdateActiveVersion(gomock.Any(), testTenantID, testWFID, gomock.Eq(&testVerID)).Return(boom)
 			}
 
-			_, status, body, contentType := w7aPublish(rig)
+			w, status, body, contentType := w7aPublish(rig)
 
 			w7aAssertProblem(t, status, body, contentType, http.StatusInternalServerError, "internal-error", "INTERNAL_ERROR")
-			assert.Equal(t, w7aGenericText, body["detail"])
+			assert.Equal(t, w7aGenericText, detailOf(body))
 			assert.NotContains(t, fmt.Sprint(body), driverText)
 			require.Len(t, rig.txResults, 1)
 			assert.ErrorIs(t, rig.txResults[0], boom, "the transaction function returned the failure, so the transactor rolls back")
 			assert.Zero(t, rig.log.publishedLines())
-			logged := rig.log.loggedErrors()
-			require.Len(t, logged, 1)
-			assert.Contains(t, logged[0]["error"], driverText)
+			requireOneAttachedCause(t, w, driverText)
 		})
 	}
 }
@@ -377,15 +350,13 @@ func TestPublishVersion_HashOfTheBundledBPMNFails_Returns500AndStartsNoTransacti
 	rig.expectDraftCompiles(w7aCollab(w7aStagePlan("w7a-main", "w7a-dept")))
 	rig.compiler.EXPECT().Hash(gomock.Any(), w7aDraftXML).Return("", errors.New(cause))
 
-	_, status, body, contentType := w7aPublish(rig)
+	w, status, body, contentType := w7aPublish(rig)
 
 	w7aAssertProblem(t, status, body, contentType, http.StatusInternalServerError, "internal-error", "INTERNAL_ERROR")
-	assert.Equal(t, w7aGenericText, body["detail"])
+	assert.Equal(t, w7aGenericText, detailOf(body))
 	assert.NotContains(t, fmt.Sprint(body), cause)
-	logged := rig.log.loggedErrors()
-	require.Len(t, logged, 1)
-	assert.Contains(t, logged[0]["error"], "hash bpmn")
-	assert.Contains(t, logged[0]["error"], cause)
+	requireOneAttachedCause(t, w, "hash bpmn")
+	requireOneAttachedCause(t, w, cause)
 	assert.Empty(t, rig.txResults)
 	assert.Zero(t, rig.log.publishedLines())
 }
@@ -423,7 +394,7 @@ func TestPublishVersion_NextVersionNumberCannotBeRead_Returns500ForAnUnknownFail
 			_, status, body, contentType := w7aPublish(rig)
 
 			w7aAssertProblem(t, status, body, contentType, tc.wantStatus, tc.wantType, tc.wantCode)
-			assert.Equal(t, tc.wantDetail, body["detail"])
+			assert.Equal(t, tc.wantDetail, detailOf(body))
 			require.Len(t, rig.txResults, 1)
 			assert.ErrorIs(t, rig.txResults[0], tc.failure)
 			assert.Zero(t, rig.log.publishedLines())

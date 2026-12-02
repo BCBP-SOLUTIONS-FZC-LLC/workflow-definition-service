@@ -202,7 +202,7 @@ func TestWorkflowRepo_List_PageTwoOfAFiveRowTenant_ReturnsTheThirdAndFourthNewes
 
 type w10aProblem struct {
 	Type   string `json:"type"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 	Detail string `json:"detail"`
 }
 
@@ -232,7 +232,7 @@ func TestWorkflowList_DatabaseFailures_AnOutageAnswers503AndAnyOtherQueryFailure
 		status, problem, body := w10aListAs(t, closed, uuid.New(), uuid.New())
 		require.Equal(t, http.StatusServiceUnavailable, status, body)
 		assert.Equal(t, "UPSTREAM_UNAVAILABLE", problem.Code)
-		assert.Equal(t, "https://api.workflow.platform/errors/service-unavailable", problem.Type)
+		assert.Equal(t, "https://errors.company.com/definition/upstream-unavailable", problem.Type)
 		assert.Equal(t, "an upstream dependency is temporarily unavailable", problem.Detail)
 	})
 
@@ -277,8 +277,8 @@ func TestWorkflowList_DatabaseFailures_AnOutageAnswers503AndAnyOtherQueryFailure
 		status, problem, body := w10aListAs(t, callerPool, tenantID, userID)
 		require.Equal(t, http.StatusInternalServerError, status, body)
 		assert.Equal(t, "INTERNAL_ERROR", problem.Code)
-		assert.Equal(t, "https://api.workflow.platform/errors/internal-error", problem.Type)
-		assert.Equal(t, "an unexpected error occurred", problem.Detail)
+		assert.Equal(t, "https://errors.company.com/platform/internal-error", problem.Type)
+		assert.Empty(t, problem.Detail, "a 500 carries no detail")
 		assert.NotContains(t, body, "permission denied")
 		assert.NotContains(t, body, "workflow_version")
 	})

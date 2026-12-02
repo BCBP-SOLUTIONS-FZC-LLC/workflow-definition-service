@@ -45,14 +45,13 @@ func TestGetModuleContract_CallPinsAVersionThatIsNotPublished_Returns422NamingTh
 
 			rec := do(w.router, req(http.MethodGet, w9bContractPath(), nil))
 
-			prob := w8cAssertProblem(t, rec, http.StatusUnprocessableEntity,
-				"https://api.workflow.platform/errors/validation-failed", "BPMN_VALIDATION_FAILED",
+			prob := w8cAssertProblem(t, rec, http.StatusUnprocessableEntity, wantProblemType("BPMN_VALIDATION_FAILED"), "BPMN_VALIDATION_FAILED",
 				"BPMN semantic or structural validation failed.", w9bContractPath())
 			params := w9bInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-			assert.Equal(t, "CA_Review", params[0]["name"])
-			assert.Contains(t, params[0]["reason"], `"Process_Review" version 99`)
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", bpmnErrorsOf(t, prob)[0]["code"])
+			assert.Equal(t, "CA_Review", params[0]["field"])
+			assert.Contains(t, params[0]["message"], `"Process_Review" version 99`)
 		})
 	}
 }
@@ -68,15 +67,16 @@ func TestGetModuleContract_TwoCallsToTheSameMissingModule_Returns422WithOneEntry
 
 	rec := do(w.router, req(http.MethodGet, w9bContractPath(), nil))
 
-	prob := w8cAssertProblem(t, rec, http.StatusUnprocessableEntity,
-		"https://api.workflow.platform/errors/validation-failed", "BPMN_VALIDATION_FAILED",
+	prob := w8cAssertProblem(t, rec, http.StatusUnprocessableEntity, wantProblemType("BPMN_VALIDATION_FAILED"), "BPMN_VALIDATION_FAILED",
 		"BPMN semantic or structural validation failed.", w9bContractPath())
 	params := w9bInvalidParams(t, prob)
 	require.Len(t, params, 2, "the module is looked up once and every call that names it is reported")
-	names := []any{params[0]["name"], params[1]["name"]}
+	names := []any{params[0]["field"], params[1]["field"]}
 	assert.ElementsMatch(t, []any{"CA_First", "CA_Second"}, names)
 	for _, p := range params {
-		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", p["code"])
-		assert.Contains(t, p["reason"], `"Process_Missing"`)
+		assert.Contains(t, p["message"], `"Process_Missing"`)
+	}
+	for _, e := range bpmnErrorsOf(t, prob) {
+		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", e["code"])
 	}
 }

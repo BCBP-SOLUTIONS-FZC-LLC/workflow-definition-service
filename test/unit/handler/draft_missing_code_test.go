@@ -71,7 +71,7 @@ func TestDraftRoutes_RealService_MissingDraft_CodeNamesWhatIsMissing(t *testing.
 				w := do(router, adminReq(rt.method, "/api/v1/workflows/"+testWFID.String()+"/draft", rt.body))
 
 				require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
-				assert.Equal(t, tc.wantCode, decodeProblem(t, w)["code"])
+				assert.Equal(t, tc.wantCode, decodeProblem(t, w)["errorCode"])
 			})
 		}
 	}

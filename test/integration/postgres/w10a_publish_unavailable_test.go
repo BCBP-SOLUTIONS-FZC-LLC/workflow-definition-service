@@ -212,7 +212,7 @@ func TestPublishVersionHTTP_DatabaseUnavailable_Answers503AndLeavesTheDraftUnpub
 		var problem w10aProblem
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 		assert.Equal(t, "UPSTREAM_UNAVAILABLE", problem.Code)
-		assert.Equal(t, "https://api.workflow.platform/errors/service-unavailable", problem.Type)
+		assert.Equal(t, "https://errors.company.com/definition/upstream-unavailable", problem.Type)
 		assert.Equal(t, "an upstream dependency is temporarily unavailable", problem.Detail)
 	}
 	assertStillDraft := func(t *testing.T, tenantID, draftID, workflowID uuid.UUID) {

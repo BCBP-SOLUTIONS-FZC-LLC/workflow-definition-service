@@ -25,10 +25,6 @@ import (
 func newObservedRouter(h *handler.Handler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(func(c *gin.Context) {
-		c.Header("X-Trace-ID", "4bf92f3577b34da6a3ce929d0e0e4736")
-		c.Header("X-Request-ID", "b1a2c3d4-e5f6-7890-abcd-1234567890ef")
-	})
 	for _, mw := range gincommon.ProtectedMiddlewares(gincommon.Config{}) {
 		r.Use(mw)
 	}
@@ -44,6 +40,48 @@ func decodeProblem(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
 	return prob
 }
 
+var platformErrorCodes = map[string]bool{
+	"BAD_REQUEST": true, "VALIDATION_FAILED": true, "UNAUTHORIZED": true, "FORBIDDEN": true, "NOT_FOUND": true,
+	"METHOD_NOT_ALLOWED": true, "PAYLOAD_TOO_LARGE": true, "UNSUPPORTED_MEDIA_TYPE": true, "INTERNAL_ERROR": true,
+}
+
+func wantProblemType(code string) string {
+	domain := "definition"
+	if platformErrorCodes[code] {
+		domain = "platform"
+	}
+	return "https://errors.company.com/" + domain + "/" + strings.ToLower(strings.ReplaceAll(code, "_", "-"))
+}
+
+func detailOf(prob map[string]any) string {
+	detail, _ := prob["detail"].(string)
+	return detail
+}
+
+func assertBPMNFindings(t *testing.T, prob map[string]any, want []map[string]any) {
+	t.Helper()
+	wantFields := make([]any, len(want))
+	wantElements := make([]map[string]any, len(want))
+	for i, w := range want {
+		wantFields[i] = map[string]any{"field": w["field"], "message": w["message"]}
+		wantElements[i] = map[string]any{"element": w["field"], "code": w["code"], "message": w["message"]}
+	}
+	assert.Equal(t, wantFields, prob["validationErrors"])
+	assert.Equal(t, wantElements, bpmnErrorsOf(t, prob))
+}
+
+func bpmnErrorsOf(t *testing.T, prob map[string]any) []map[string]any {
+	t.Helper()
+	raw, ok := prob["bpmnErrors"].([]any)
+	require.True(t, ok, "bpmnErrors missing: %v", prob)
+	out := make([]map[string]any, len(raw))
+	for i, e := range raw {
+		out[i], ok = e.(map[string]any)
+		require.True(t, ok, "bpmnErrors[%d] is not an object: %v", i, e)
+	}
+	return out
+}
+
 func TestProblem_IsAProblemDocumentCarryingTheCorrelationIds(t *testing.T) {
 	h := newHandler(&fakeWorkflowSvc{}, &fakeDraftSvc{
 		get: func(context.Context, uuid.UUID, uuid.UUID) (*domain.WorkflowVersion, error) {
@@ -51,13 +89,18 @@ func TestProblem_IsAProblemDocumentCarryingTheCorrelationIds(t *testing.T) {
 		},
 	}, &fakeVersionSvc{}, &fakeValidationSvc{})
 
-	w := do(newObservedRouter(h), adminReq(http.MethodGet, "/api/v1/workflows/"+testWFID.String()+"/draft", nil))
+	r := adminReq(http.MethodGet, "/api/v1/workflows/"+testWFID.String()+"/draft", nil)
+	r.Header.Set("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+	r.Header.Set("X-Request-ID", "b1a2c3d4-e5f6-7890-abcd-1234567890ef")
+	w := do(newObservedRouter(h), r)
 
 	require.Equal(t, http.StatusNotFound, w.Code)
 	assert.Equal(t, "application/problem+json", strings.Split(w.Header().Get("Content-Type"), ";")[0])
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "4bf92f3577b34da6a3ce929d0e0e4736", prob["trace_id"])
-	assert.Equal(t, "b1a2c3d4-e5f6-7890-abcd-1234567890ef", prob["request_id"])
+	assert.Equal(t, "4bf92f3577b34da6a3ce929d0e0e4736", prob["traceId"], "the trace id comes from the request's traceparent")
+	assert.NotContains(t, prob, "request_id", "the request id travels in the X-Request-ID header only")
+	assert.Equal(t, testTenantID.String(), prob["tenantId"])
+	assert.NotEmpty(t, prob["timestamp"])
 }
 
 func TestStrictBodies_AnUnknownFieldIsRefusedNamed(t *testing.T) {
@@ -88,12 +131,12 @@ func TestStrictBodies_AnUnknownFieldIsRefusedNamed(t *testing.T) {
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			assert.False(t, called, "a refused body must not reach the service")
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			params, _ := prob["invalid_params"].([]any)
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			params, _ := prob["validationErrors"].([]any)
 			require.Len(t, params, 1)
 			param := params[0].(map[string]any)
-			assert.Equal(t, "unknown_member", param["name"])
-			assert.Equal(t, "is not a known field", param["reason"])
+			assert.Equal(t, "unknown_member", param["field"])
+			assert.Equal(t, "is not a known field", param["message"])
 		})
 	}
 }
@@ -145,12 +188,12 @@ func TestUpdateDraft_ARequestWithoutTheTokenNamesIt(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "BAD_REQUEST", prob["code"])
-	params, _ := prob["invalid_params"].([]any)
+	assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
+	params, _ := prob["validationErrors"].([]any)
 	require.Len(t, params, 1)
 	param := params[0].(map[string]any)
-	assert.Equal(t, "record_version", param["name"])
-	assert.Equal(t, "is required", param["reason"])
+	assert.Equal(t, "record_version", param["field"])
+	assert.Equal(t, "is required", param["message"])
 }
 
 func TestUpdateDraft_AStaleSaveAnswersWithTheCurrentVersion(t *testing.T) {
@@ -164,7 +207,7 @@ func TestUpdateDraft_AStaleSaveAnswersWithTheCurrentVersion(t *testing.T) {
 
 	require.Equal(t, http.StatusConflict, w.Code)
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "DRAFT_CONCURRENCY", prob["code"])
+	assert.Equal(t, "DRAFT_CONCURRENCY", prob["errorCode"])
 	assert.EqualValues(t, 9, prob["current_record_version"])
 }
 
@@ -214,7 +257,7 @@ func TestIdempotency_AReplayWithAnotherIfMatchIsAReplayOfADifferentRequest(t *te
 
 	stale := send(`"9"`)
 	require.Equal(t, http.StatusConflict, stale.Code, "another If-Match under the same key is not the same request")
-	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", decodeProblem(t, stale)["code"])
+	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", decodeProblem(t, stale)["errorCode"])
 	assert.Equal(t, 1, runs)
 }
 
@@ -291,9 +334,9 @@ func TestStrictBodies_EveryPublicEndpointWithABodyRefusesAnUnknownField(t *testi
 			w := do(router, r)
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
-			params, _ := decodeProblem(t, w)["invalid_params"].([]any)
+			params, _ := decodeProblem(t, w)["validationErrors"].([]any)
 			require.Len(t, params, 1, "the refusal must name the unknown field, not fail on something else")
-			assert.Equal(t, "unknown_member", params[0].(map[string]any)["name"])
+			assert.Equal(t, "unknown_member", params[0].(map[string]any)["field"])
 		})
 	}
 }
@@ -305,6 +348,6 @@ func TestStrictBodies_TheInternalAliasWriteRefusesAnUnknownField(t *testing.T) {
 	w := do(r, req(http.MethodPost, "/alias", map[string]any{"alias": "a", "method": "GET", "baseURL": "https://x", "pathTemplate": "/", "unknown_member": 1}))
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
-	params, _ := decodeProblem(t, w)["invalid_params"].([]any)
+	params, _ := decodeProblem(t, w)["validationErrors"].([]any)
 	require.Len(t, params, 1)
 }

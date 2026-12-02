@@ -31,16 +31,15 @@ import (
 )
 
 const (
-	w10bProblemInternal    = "https://api.workflow.platform/errors/internal-error"
-	w10bProblemUnavailable = "https://api.workflow.platform/errors/service-unavailable"
-	w10bProblemNotFound    = "https://api.workflow.platform/errors/not-found"
-	w10bProblemConflict    = "https://api.workflow.platform/errors/conflict"
+	w10bProblemInternal    = "https://errors.company.com/platform/internal-error"
+	w10bProblemUnavailable = "https://errors.company.com/definition/upstream-unavailable"
+	w10bProblemNotFound    = "https://errors.company.com/platform/not-found"
 )
 
 type w10bProblem struct {
 	Type     string `json:"type"`
 	Status   int    `json:"status"`
-	Code     string `json:"code"`
+	Code     string `json:"errorCode"`
 	Detail   string `json:"detail"`
 	Instance string `json:"instance"`
 }
@@ -141,7 +140,7 @@ func TestPromoteVersion_HTTP_ARepositoryCallInsideTheTransactionFails_IsMappedAn
 			wantStatus: http.StatusInternalServerError,
 			wantType:   w10bProblemInternal,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
+			wantDetail: "",
 		},
 		{
 			name: "the connection is lost during the draft lookup",
@@ -162,7 +161,7 @@ func TestPromoteVersion_HTTP_ARepositoryCallInsideTheTransactionFails_IsMappedAn
 			wantStatus: http.StatusInternalServerError,
 			wantType:   w10bProblemInternal,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
+			wantDetail: "",
 		},
 		{
 			name: "the connection is lost during the update of the active version",
@@ -349,7 +348,7 @@ func TestCreateWorkflow_HTTP_TheSameKeyUnderAnotherTenantIsCreatedAndEachTenantR
 
 	require.Equal(t, http.StatusConflict, repeat.Code, repeat.Body.String())
 	p := w10bDecodeProblem(t, repeat)
-	assert.Equal(t, w10bProblemConflict, p.Type)
+	assert.Equal(t, "https://errors.company.com/definition/duplicate-template-key", p.Type)
 	assert.Equal(t, "DUPLICATE_TEMPLATE_KEY", p.Code)
 	assert.Equal(t, "a workflow with this key already exists", p.Detail)
 

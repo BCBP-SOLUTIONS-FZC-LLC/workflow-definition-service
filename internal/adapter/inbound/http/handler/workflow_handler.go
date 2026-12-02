@@ -110,7 +110,7 @@ func (h *Handler) ListWorkflows(c *gin.Context) {
 
 	workflows, total, err := h.workflows.List(c.Request.Context(), tenantID, filter)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -171,7 +171,7 @@ func (h *Handler) CreateWorkflow(c *gin.Context) {
 	)
 	if err != nil {
 		h.logForbiddenXML(c, err)
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -202,7 +202,7 @@ func (h *Handler) GetWorkflow(c *gin.Context) {
 
 	wf, versions, err := h.workflows.Get(c.Request.Context(), tenantID, workflowID, versionsLimit)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -228,7 +228,7 @@ func (h *Handler) ArchiveWorkflow(c *gin.Context) {
 	}
 
 	if err := h.workflows.Archive(c.Request.Context(), tenantID, userID, workflowID); err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 

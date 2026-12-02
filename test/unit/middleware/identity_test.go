@@ -22,7 +22,7 @@ const identityTestContextKey = "workflow.identity"
 type identityTestProblem struct {
 	Type   string `json:"type"`
 	Status int    `json:"status"`
-	Code   string `json:"code"`
+	Code   string `json:"errorCode"`
 	Detail string `json:"detail"`
 }
 
@@ -43,8 +43,8 @@ func TestRequireIdentity_NoRequestContextAndNilLogger_Returns500WithoutPanic(t *
 	var p identityTestProblem
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p))
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
-	assert.Equal(t, "https://api.workflow.platform/errors/internal-error", p.Type)
-	assert.Equal(t, "missing request context", p.Detail)
+	assert.Equal(t, "https://errors.company.com/platform/internal-error", p.Type)
+	assert.Empty(t, p.Detail, "a 5xx carries no detail")
 }
 
 func TestRequireIdentity_NonCanonicalUUIDForms_AcceptedAndNormalised(t *testing.T) {
