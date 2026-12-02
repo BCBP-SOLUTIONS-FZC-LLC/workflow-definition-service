@@ -286,6 +286,29 @@ func TestErrResponse_WithRequestContext_The5xxCarriesTheTenantAndNoDetail(t *tes
 	}
 }
 
+func TestMappedProblem_AnErrorNoCaseKnows_IsLeftUnclassifiedSoThePlatformCountsAndLogsIt(t *testing.T) {
+	p := mappedProblem(errors.New("pq: connection reset"))
+
+	if !p.Unclassified() {
+		t.Fatal("an unexpected error must reach the library unclassified, so the platform counts it and logs its error chain")
+	}
+	if p.Status() != http.StatusInternalServerError || p.Err == nil {
+		t.Fatalf("want a 500 carrying its cause, got status %d, cause %v", p.Status(), p.Err)
+	}
+}
+
+func TestMappedProblem_AnErrorACaseKnows_IsClassified(t *testing.T) {
+	for name, err := range map[string]error{
+		"not found":            domain.ErrNotFound,
+		"upstream unavailable": domain.ErrUpstreamUnavailable,
+		"a client hang-up":     context.Canceled,
+	} {
+		if mappedProblem(err).Unclassified() {
+			t.Errorf("%s is a known failure and must not count as unclassified", name)
+		}
+	}
+}
+
 func TestLogForbiddenXML(t *testing.T) {
 	tests := []struct {
 		name      string

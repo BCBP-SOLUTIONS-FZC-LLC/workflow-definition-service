@@ -169,6 +169,9 @@ func errResponse(c *gin.Context, err error) {
 
 func mappedProblem(err error) *problem.Error {
 	status, code, detail, params := mapErr(err)
+	if status == http.StatusInternalServerError && code == CodeInternal {
+		return problem.FromError(err)
+	}
 	p := newProblem(status, code, detail, params)
 	if conflict, ok := errors.AsType[*domain.DraftConcurrencyError](err); ok {
 		return p.WithExtension("current_record_version", conflict.Current)

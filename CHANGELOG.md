@@ -12,6 +12,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment. Release the Execution Service `0.3.0` first: its contract copy follows this service's internal API.
 
+### Fixed (2026-12-02 — an unexpected error is counted and logged by the platform)
+
+- An error that no case maps (a driver or encoding failure that reaches the top of a handler) is passed to `platform-gincommon` as it is, so the library logs its error type chain with the route, status and request id and counts it in its unclassified-error metric. It was answered as a deliberate `500 INTERNAL_ERROR`, which the library neither logs nor counts. The response is unchanged: `500 INTERNAL_ERROR` with no `detail`.
+
 ### Changed (2026-12-02 — **breaking**: every HTTP error is the shared RFC 9457 problem, LLD rev 1.108)
 
 - **One error format, owned by `platform-gincommon` v2.** The service no longer has an error envelope of its own. Every error is `application/problem+json` written by `gincommon.AbortWithProblem`: `{type, title, status, detail, instance, traceId, errorCode, tenantId, timestamp, validationErrors}` plus a code's extension members. Status codes and the business `errorCode` values are unchanged.
