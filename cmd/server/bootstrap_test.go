@@ -422,9 +422,10 @@ func TestMain_MigrateMode_LoggerFailureExitsWithLoggerError(t *testing.T) {
 
 func TestMain_MigrateMode_DatabaseFailureExitsWithMigrateError(t *testing.T) {
 	res := cmdSrvRunMain(t, "migrate", map[string]string{
-		"APP_ENV":      "dev",
-		"DATABASE_URL": "postgres://u:cmdsrv-secret-pw@127.0.0.1:1/wf?sslmode=disable",
-		"LOG_FILE":     filepath.Join(t.TempDir(), "app.log"),
+		"APP_ENV":                "dev",
+		"DATABASE_URL":           "postgres://u:cmdsrv-secret-pw@127.0.0.1:1/wf?sslmode=disable",
+		"MIGRATION_DATABASE_URL": "postgres://u:cmdsrv-secret-pw@127.0.0.1:1/wf?sslmode=disable",
+		"LOG_FILE":               filepath.Join(t.TempDir(), "app.log"),
 	})
 
 	assert.Equal(t, 1, res.exitCode)

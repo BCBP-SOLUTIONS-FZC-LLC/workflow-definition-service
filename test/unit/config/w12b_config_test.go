@@ -124,7 +124,6 @@ func TestLoad_StagingWithEverySettingSupplied_FillsEveryField(t *testing.T) {
 		MetricsPort:                9100,
 		OTELServiceName:            "zzq-service",
 		DatabaseURL:                "postgres://app/db",
-		MigrationDatabaseURL:       "postgres://migrate/db",
 		DatabaseFallbackURL:        "postgres://fallback/db",
 		SystemDatabaseURL:          "postgres://system/db",
 		ValkeyAddr:                 "valkey:7000",
