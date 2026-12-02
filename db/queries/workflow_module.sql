@@ -17,6 +17,11 @@ WHERE m.id = sqlc.arg(id)
         SELECT 1 FROM workflow_module_version v
         WHERE v.id = sqlc.narg(active_version_id) AND v.module_id = m.id AND v.status = 'PUBLISHED'));
 
+-- name: LockModuleProcessID :exec
+-- Held until the transaction ends, so a second create of one process id, in
+-- any tenant or the global scope, waits for the first to commit or roll back.
+SELECT pg_advisory_xact_lock(hashtextextended('workflow_module.process_id:' || sqlc.arg(process_id)::text, 0));
+
 -- name: ModuleProcessIDInUse :one
 -- A NULL tenant, used on the system pool when creating a global module,
 -- checks every module; otherwise the tenant's own and the global ones.

@@ -121,6 +121,7 @@ func TestCreateModuleW8b_OmittedOrExplicitTenantScope_StoresATenantModuleAndAnsw
 			compiler.EXPECT().ValidateModule(gomock.Any(), "<bundled/>", "Process_Review", false).Return(nil, nil)
 			tx.EXPECT().RunInTxWithRetry(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(ctx context.Context, f func(context.Context) error) error { return f(ctx) })
+			modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 			modules.EXPECT().ProcessIDInUse(gomock.Any(), &testTenantID, "Process_Review").Return(false, nil)
 			modules.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(_ context.Context, m *domain.Module) error {

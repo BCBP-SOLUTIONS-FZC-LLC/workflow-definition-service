@@ -50,6 +50,7 @@ func TestModuleService_Create_WarningsOnlyPassesAndStoresTheModuleForTheCaller(t
 	tenantID, userID := uuid.New(), uuid.New()
 
 	expectModuleValidation(m.compiler, "P1", warnings, nil)
+	m.modules.EXPECT().LockProcessID(gomock.Any(), "P1").Return(nil)
 	m.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "P1").DoAndReturn(
 		func(_ context.Context, scopeTenant *uuid.UUID, _ string) (bool, error) {
 			require.NotNil(t, scopeTenant)

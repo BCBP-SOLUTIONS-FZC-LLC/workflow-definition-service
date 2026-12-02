@@ -144,6 +144,9 @@ func (s *ModuleService) Create(
 	modules := s.modulesFor(scope)
 	versions := s.versionsFor(scope)
 	if err := s.transactorFor(scope).RunInTxWithRetry(ctx, func(ctx context.Context) error {
+		if err := modules.LockProcessID(ctx, processID); err != nil {
+			return fmt.Errorf("lock module process id: %w", err)
+		}
 		inUse, err := modules.ProcessIDInUse(ctx, tenantID, processID)
 		if err != nil {
 			return fmt.Errorf("check module process id: %w", err)

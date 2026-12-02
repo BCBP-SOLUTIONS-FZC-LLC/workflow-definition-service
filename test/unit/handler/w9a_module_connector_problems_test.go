@@ -472,12 +472,14 @@ func TestCreateModule_WriteStepFailsWithAGenericError_Returns500AndLogsIt(t *tes
 		{
 			name: "process id check",
 			setup: func(_ *testing.T, w *w9aModuleWire) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), &testTenantID, "Process_Review").Return(false, errors.New(leaked))
 			},
 		},
 		{
 			name: "module insert",
 			setup: func(t *testing.T, w *w9aModuleWire) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), &testTenantID, "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
 					func(_ context.Context, m *domain.Module) error {
@@ -493,6 +495,7 @@ func TestCreateModule_WriteStepFailsWithAGenericError_Returns500AndLogsIt(t *tes
 		{
 			name: "version insert",
 			setup: func(t *testing.T, w *w9aModuleWire) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), &testTenantID, "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 				w.versions.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(

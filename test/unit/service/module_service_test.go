@@ -104,6 +104,7 @@ func TestModuleService_Create_TenantScope_OK(t *testing.T) {
 	passthrough(m.tx)
 
 	expectModuleValidation(m.compiler, "Process_1", nil, nil)
+	m.modules.EXPECT().LockProcessID(gomock.Any(), "Process_1").Return(nil)
 	m.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "Process_1").Return(false, nil)
 	m.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	m.versions.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
@@ -129,6 +130,7 @@ func TestModuleService_Create_GlobalScope_UsesSystemPool(t *testing.T) {
 	passthrough(m.globalTx)
 
 	expectModuleValidation(m.compiler, "Process_1", nil, nil)
+	m.globalModules.EXPECT().LockProcessID(gomock.Any(), "Process_1").Return(nil)
 	m.globalModules.EXPECT().ProcessIDInUse(gomock.Any(), (*uuid.UUID)(nil), "Process_1").Return(false, nil)
 	m.globalModules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	m.globalVersions.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
@@ -187,6 +189,7 @@ func TestModuleService_Create_ModuleCreateError(t *testing.T) {
 	passthrough(m.tx)
 
 	expectModuleValidation(m.compiler, "P1", nil, nil)
+	m.modules.EXPECT().LockProcessID(gomock.Any(), "P1").Return(nil)
 	m.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "P1").Return(false, nil)
 	m.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(errors.New("insert error"))
 
@@ -196,12 +199,28 @@ func TestModuleService_Create_ModuleCreateError(t *testing.T) {
 	}
 }
 
+func TestModuleService_Create_AProcessIDLockThatFailsStopsTheCreateBeforeAnyReadOrWrite(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	svc, m := newModuleService(ctrl)
+	passthrough(m.tx)
+	lockErr := errors.New("lock failed")
+
+	expectModuleValidation(m.compiler, "P1", nil, nil)
+	m.modules.EXPECT().LockProcessID(gomock.Any(), "P1").Return(lockErr)
+
+	_, _, err := svc.Create(context.Background(), uuid.New(), uuid.New(), service.CreateModuleReq{BPMNXML: "<bpmn/>"})
+	if !errors.Is(err, lockErr) {
+		t.Fatalf("got %v, want the lock error", err)
+	}
+}
+
 func TestModuleService_Create_VersionCreateError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	svc, m := newModuleService(ctrl)
 	passthrough(m.tx)
 
 	expectModuleValidation(m.compiler, "P1", nil, nil)
+	m.modules.EXPECT().LockProcessID(gomock.Any(), "P1").Return(nil)
 	m.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "P1").Return(false, nil)
 	m.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	m.versions.EXPECT().Create(gomock.Any(), gomock.Any()).Return(errors.New("insert error"))

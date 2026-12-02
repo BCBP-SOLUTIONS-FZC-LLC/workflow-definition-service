@@ -84,6 +84,12 @@ func moduleOrVersionNotPublished(ctx context.Context, dbtx db.DBTX, moduleID uui
 	return domain.ErrVersionNotPublished
 }
 
+func (r *ModuleRepo) LockProcessID(ctx context.Context, processID string) error {
+	return exec(ctx, r.pool, func(dbtx db.DBTX) error {
+		return mapErr(db.New(dbtx).LockModuleProcessID(ctx, processID))
+	})
+}
+
 func (r *ModuleRepo) ProcessIDInUse(ctx context.Context, callerTenantID *uuid.UUID, processID string) (bool, error) {
 	var inUse bool
 	err := exec(ctx, r.pool, func(dbtx db.DBTX) error {

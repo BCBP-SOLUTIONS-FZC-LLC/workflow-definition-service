@@ -202,6 +202,7 @@ func TestCreateModule_GlobalCatalog_ProcessIDTaken_Returns409(t *testing.T) {
 	w.compiler.EXPECT().ModuleCalls(gomock.Any(), "<bpmn/>").Return(nil, nil, nil)
 	w.compiler.EXPECT().BundleModules("<bpmn/>", gomock.Any()).Return("<bundled/>", nil)
 	w.compiler.EXPECT().ValidateModule(gomock.Any(), "<bundled/>", "Process_Review", true).Return(nil, nil)
+	w.globalModules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 	w.globalModules.EXPECT().ProcessIDInUse(gomock.Any(), (*uuid.UUID)(nil), "Process_Review").Return(true, nil)
 
 	rec := do(w.router, platformOperatorReq(http.MethodPost, "/api/v1/modules", createModuleWiringBody("global")))
@@ -224,6 +225,7 @@ func TestCreateModule_ProcessIDTakenInTheOtherCatalog_IsNotAConflict(t *testing.
 			setup: func(t *testing.T, w *createModuleWiring, tenantID uuid.UUID) {
 				var created uuid.UUID
 				createModuleWiringPassthrough(w.tx)
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), &tenantID, "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
 					func(_ context.Context, m *domain.Module) error {
@@ -247,6 +249,7 @@ func TestCreateModule_ProcessIDTakenInTheOtherCatalog_IsNotAConflict(t *testing.
 			setup: func(t *testing.T, w *createModuleWiring, _ uuid.UUID) {
 				var created uuid.UUID
 				createModuleWiringPassthrough(w.globalTx)
+				w.globalModules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.globalModules.EXPECT().ProcessIDInUse(gomock.Any(), (*uuid.UUID)(nil), "Process_Review").Return(false, nil)
 				w.globalModules.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
 					func(_ context.Context, m *domain.Module) error {
@@ -334,12 +337,14 @@ func TestCreateModule_DatabaseUnreachable_Returns503(t *testing.T) {
 		{
 			name: "during the process id check",
 			setup: func(w *createModuleWiring) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "Process_Review").Return(false, unavailable)
 			},
 		},
 		{
 			name: "during the module insert",
 			setup: func(w *createModuleWiring) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(unavailable)
 			},
@@ -347,6 +352,7 @@ func TestCreateModule_DatabaseUnreachable_Returns503(t *testing.T) {
 		{
 			name: "during the version insert",
 			setup: func(w *createModuleWiring) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 				w.versions.EXPECT().Create(gomock.Any(), gomock.Any()).Return(unavailable)
