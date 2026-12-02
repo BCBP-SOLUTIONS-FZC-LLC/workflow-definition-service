@@ -47,7 +47,7 @@ if [ "$check_rc" -ne 0 ]; then
 fi
 echo "metricslint check passed."
 
-"$work/metricslint" refs deploy docs
+"$work/metricslint" refs -deny-deprecated deploy docs
 echo "metricslint refs passed."
 
 gincommon_dir=$(GOFLAGS=-mod=mod go list -m -f '{{.Dir}}' github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2)
