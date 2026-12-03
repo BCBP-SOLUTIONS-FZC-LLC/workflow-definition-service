@@ -1249,7 +1249,7 @@ components:
         - DUPLICATE_SEQUENCE_FLOW       # a parallel, exclusive or inclusive gateway has two or more flows to the same target
         - END_EVENT_WITH_OUTGOING_FLOW  # an end event has an outgoing flow
         - DUPLICATE_ELEMENT_ID          # two elements of one process share an id
-        - INVALID_TASK_SCHEDULE         # a task's dueDate or followUpDate is not an RFC 3339 date-time
+        - INVALID_TASK_SCHEDULE         # a task's dueDate or followUpDate is neither an RFC 3339 date-time nor a signed ISO 8601 duration
         - GATEWAY_BRANCH_WITHOUT_CONDITION # warning: an exclusive split has more than one flow without a conditionExpression, so only the first is ever taken
         - UNSUPPORTED_BOUNDARY_TARGET   # a boundary event's path reaches a callActivity, sendTask or receiveTask before any userTask, subProcess or end event, or a subProcess whose body does not start with a userTask
         - UNSUPPORTED_REVERT_TARGET     # a revert flow leads back to a subProcess or callActivity before any task

@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added (2026-12-03 — due dates relative to the base date, LLD rev 1.111)
+
+- **A task's `dueDate` and `followUpDate` may be a duration from the instance's base date.** The validator accepts an ISO 8601 duration with an optional sign, such as `-P5D` (five days before the base date) or `PT4H` (four hours after), as well as an RFC 3339 date-time. Any other value is still refused with `INVALID_TASK_SCHEDULE`, and the message names both forms. The Execution Service resolves the duration against the base date its start carries. The Tender Service needs this to state a Stage's due dates against the submission deadline.
+
 ## [0.5.0] — 2026-12-02
 
 A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment. Release the Execution Service `0.3.0` first: its contract copy follows this service's internal API.

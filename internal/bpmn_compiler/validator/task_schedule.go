@@ -20,10 +20,11 @@ func ValidateTaskSchedules(proc *bpmncore.BPMNProcess) []domain.BPMNValidationEr
 				if date.value == "" {
 					continue
 				}
-				if _, err := time.Parse(time.RFC3339, date.value); err != nil {
-					errs = AppendErr(errs, domain.BPMNErrInvalidTaskSchedule, t.ID,
-						fmt.Sprintf("%s %q is not an RFC 3339 date-time such as 2026-10-12T09:00:00Z; the Execution Service ignores any other value", date.attr, date.value))
+				if _, err := time.Parse(time.RFC3339, date.value); err == nil || IsValidSignedDuration(date.value) {
+					continue
 				}
+				errs = AppendErr(errs, domain.BPMNErrInvalidTaskSchedule, t.ID,
+					fmt.Sprintf("%s %q is neither an RFC 3339 date-time such as 2026-10-12T09:00:00Z nor a signed ISO 8601 duration from the instance's base date such as -P5D", date.attr, date.value))
 			}
 		}
 	}
