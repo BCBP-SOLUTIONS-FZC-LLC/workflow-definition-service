@@ -158,7 +158,7 @@ func TestGetVersion_RealService_VersionOfAnotherTenant_Returns404NotFound(t *tes
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "NOT_FOUND", prob["code"])
+			assert.Equal(t, "NOT_FOUND", prob["errorCode"])
 			assert.NotEqual(t, float64(http.StatusForbidden), prob["status"])
 		})
 	}

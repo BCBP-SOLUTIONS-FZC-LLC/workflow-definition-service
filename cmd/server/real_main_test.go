@@ -32,10 +32,25 @@ func TestRealMain_ABadConfigurationExitsWithCode1AndNamesTheProblem(t *testing.T
 	assert.Contains(t, stderr.String(), "APP_ENV is required")
 }
 
-func TestRealMain_MigrateAgainstAnUnreachableDatabaseExitsWithCode1(t *testing.T) {
+func TestRealMain_MigrateWithoutAMigrationDatabaseURL_ExitsNamingIt(t *testing.T) {
 	isolateServerEnv(t, map[string]string{
 		"APP_ENV": "dev", "DATABASE_URL": "postgres://u:pw@127.0.0.1:1/wf?sslmode=disable",
 		"LOG_FILE": t.TempDir() + "/app.log",
+	})
+	var stderr bytes.Buffer
+
+	code := realMain([]string{"workflow-definition-service", "migrate"}, &stderr)
+
+	require.Equal(t, 1, code)
+	assert.Contains(t, stderr.String(), "MIGRATION_DATABASE_URL is required")
+	assert.NotContains(t, stderr.String(), "domain migrations", "no migration is attempted against the app database")
+}
+
+func TestRealMain_MigrateAgainstAnUnreachableDatabaseExitsWithCode1(t *testing.T) {
+	isolateServerEnv(t, map[string]string{
+		"APP_ENV": "dev", "DATABASE_URL": "postgres://u:pw@127.0.0.1:1/wf?sslmode=disable",
+		"MIGRATION_DATABASE_URL": "postgres://u:pw@127.0.0.1:1/wf?sslmode=disable",
+		"LOG_FILE":               t.TempDir() + "/app.log",
 	})
 	var stderr bytes.Buffer
 

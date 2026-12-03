@@ -200,9 +200,9 @@ func TestGetVersion_RepositoryReturnsAPlainError_Returns500WithTheGenericDetail(
 
 			require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-			assert.Equal(t, "https://api.workflow.platform/errors/internal-error", prob["type"])
-			assert.Equal(t, "an unexpected error occurred", prob["detail"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+			assert.Equal(t, "https://errors.company.com/platform/internal-error", prob["type"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.EqualValues(t, http.StatusInternalServerError, prob["status"])
 			assert.NotContains(t, w.Body.String(), tc.err.Error())
 			assert.NotContains(t, w.Body.String(), "10.1.2.3")
@@ -227,8 +227,8 @@ func TestGetVersion_InjectionStyleVersionID_IsRefusedAsNotAUUIDBeforeTheService(
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, "https://api.workflow.platform/errors/bad-request", prob["type"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
+			assert.Equal(t, wantProblemType("BAD_REQUEST"), prob["type"])
 			assert.Equal(t, "invalid version_id: not a valid UUID", prob["detail"])
 			assert.Zero(t, rec.calls)
 			assert.Equal(t, "/api/v1/workflows/"+testWFID.String()+"/versions/"+id, prob["instance"])

@@ -35,7 +35,7 @@ func TestSwaggerRoute_NonDevMode_IndexPageIsNotRegistered(t *testing.T) {
 
 			require.Equal(t, http.StatusNotFound, w.Code)
 			body := decodeUnroutedProblem(t, w)
-			assert.Equal(t, "NOT_FOUND", body.Code)
+			assert.Equal(t, "ROUTE_NOT_FOUND", body.Code)
 			assert.Equal(t, "/swagger/index.html", body.Instance)
 			assert.NotContains(t, w.Body.String(), "swagger-ui")
 		})

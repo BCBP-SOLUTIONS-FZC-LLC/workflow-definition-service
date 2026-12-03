@@ -52,7 +52,7 @@ func TestExportBPMN_WorkflowLookupFails_ReturnsTheMappedProblemWithoutAnAttachme
 			lookupErr:  errors.New(driverText),
 			wantStatus: http.StatusInternalServerError,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
+			wantDetail: "",
 			wantLogged: true,
 		},
 	}
@@ -72,27 +72,18 @@ func TestExportBPMN_WorkflowLookupFails_ReturnsTheMappedProblemWithoutAnAttachme
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			assert.Contains(t, w.Header().Get("Content-Type"), "application/problem+json")
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
 			assert.EqualValues(t, tc.wantStatus, prob["status"])
 			if tc.wantDetail != "" {
-				assert.Equal(t, tc.wantDetail, prob["detail"])
+				assert.Equal(t, tc.wantDetail, detailOf(prob))
 			}
 			assert.Empty(t, w.Header().Get("Content-Disposition"), "no attachment on a failed export")
 			assert.NotContains(t, w.Body.String(), "<definitions/>")
 			assert.NotContains(t, w.Body.String(), driverText)
 
-			if !tc.wantLogged {
-				assert.Empty(t, log.errors)
-				return
+			if tc.wantLogged {
+				requireOneAttachedCause(t, w, driverText)
 			}
-			require.Len(t, log.errors, 1)
-			fields := log.errors[0].fields
-			assert.Equal(t, "request failed", log.errors[0].msg)
-			assert.Equal(t, "INTERNAL_ERROR", fields["code"])
-			assert.Equal(t, testTenantID.String(), fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), fields["user_id"])
-			assert.Equal(t, sgCExportPath(), fields["path"])
-			assert.Contains(t, fields["error"], driverText)
 		})
 	}
 }

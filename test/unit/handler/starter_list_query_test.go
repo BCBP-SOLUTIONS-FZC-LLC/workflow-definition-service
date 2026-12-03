@@ -172,14 +172,14 @@ func TestListStartersQuery_BadPaging_Returns400NamingTheParameter(t *testing.T) 
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
-			raw, _ := prob["invalid_params"].([]any)
-			require.Len(t, raw, len(tc.want), "invalid_params: %v", prob["invalid_params"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
+			raw, _ := prob["validationErrors"].([]any)
+			require.Len(t, raw, len(tc.want), "invalid_params: %v", prob["validationErrors"])
 			for i, want := range tc.want {
 				entry, ok := raw[i].(map[string]any)
 				require.True(t, ok)
-				assert.Equal(t, want[0], entry["name"])
-				assert.Equal(t, want[1], entry["reason"])
+				assert.Equal(t, want[0], entry["field"])
+				assert.Equal(t, want[1], entry["message"])
 			}
 			assert.False(t, capture.called, "a rejected request must not reach the service")
 		})
@@ -295,7 +295,7 @@ func TestListStartersQuery_DatabaseUnavailable_Returns503(t *testing.T) {
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 		})
 	}
 }

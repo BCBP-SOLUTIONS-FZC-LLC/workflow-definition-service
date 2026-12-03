@@ -7,6 +7,11 @@ ifneq ($(wildcard .env),)
   export
 endif
 
+# Every go command runs the Go version go.mod names, whatever Go is installed (CI's setup-go
+# reads the same line), so local runs and CI build with one toolchain.
+GO_VERSION   := $(shell sed -n 's/^go //p' go.mod)
+export GOTOOLCHAIN := go$(GO_VERSION)
+
 SQLC_VERSION         := v1.31.1
 OASDIFF_VERSION      := v1.32.1
 MOCKGEN_VERSION      := v0.6.0
@@ -19,7 +24,7 @@ TRIVY_VERSION        := 0.71.2
 # Docker images pulled by integration tests via testcontainers-go.
 # Run `make tools-integration` once to warm the local Docker image cache.
 TESTCONTAINERS_POSTGRES_IMAGE    := postgres:18-alpine
-TESTCONTAINERS_VALKEY_IMAGE      := valkey/valkey:8-alpine
+TESTCONTAINERS_VALKEY_IMAGE      := valkey/valkey:9.2-alpine
 
 TOOLS_DIR          := .tools
 BIN_DIR            := bin
@@ -60,7 +65,7 @@ COVER_PKG_FLOORS   := cmd/stub/catalog:90 \
                       internal/bpmn_compiler/element:75 \
                       internal/config:90
 
-.PHONY: blackbox blackbox-up blackbox-down alerts-test helm-check metrics-lint metrics-inventory all tools tools-integration generate generate-sqlc mock contract-check contract-check-test contract-breaking design-sync-check design-sync-check-test \
+.PHONY: platform-guards blackbox blackbox-up blackbox-down alerts-test helm-check metrics-lint metrics-inventory all tools tools-integration generate generate-sqlc mock contract-check contract-check-test contract-breaking design-sync-check design-sync-check-test \
         build migrate test test-integration test-ci merge-coverage \
         cover cover-func cover-html cover-gaps cover-check cover-check-pkg \
         arch-lint lint lint-fix vuln \
@@ -177,10 +182,10 @@ test-integration:
 
 ## merge-coverage: Merge unit + integration profiles into coverage.out (max-count-per-block strategy)
 merge-coverage:
-	@python3 scripts/merge_coverage.py $(COVERAGE_DIR)/unit.out $(COVERAGE_DIR)/integration.out > $(COVER_PROFILE)
+	@python3 .github/scripts/merge_coverage.py $(COVERAGE_DIR)/unit.out $(COVERAGE_DIR)/integration.out > $(COVER_PROFILE)
 	@echo "✓ $(COVER_PROFILE) merged from unit + integration suites"
 
-# Black-box checks against the stack scripts/blackbox-stack.sh starts. `make blackbox` runs both; the CI test job runs it.
+# Black-box checks against the stack .github/scripts/blackbox-stack.sh starts. `make blackbox` runs both; the CI test job runs it.
 API_BASE        ?= http://localhost:8080
 METRICS_BASE    ?= http://localhost:9091
 SCENARIO_TENANT ?= 11111111-1111-4111-8111-111111111111
@@ -190,11 +195,11 @@ FUZZ_SEED ?= 1
 
 ## blackbox-up: Build and start the stack the black-box checks run against (Postgres, Valkey, the three stubs, the service)
 blackbox-up:
-	@scripts/blackbox-stack.sh up
+	@.github/scripts/blackbox-stack.sh up
 
 ## blackbox-down: Stop the black-box stack
 blackbox-down:
-	@scripts/blackbox-stack.sh down
+	@.github/scripts/blackbox-stack.sh down
 
 ## blackbox: Start the stack, run hurl and fuzz-api against it, stop it
 blackbox:
@@ -240,7 +245,7 @@ cover-func:
 ## cover-gaps: Show uncovered and partially-covered functions (run 'make test-ci' first)
 cover-gaps:
 	@[ -f $(COVER_PROFILE) ] || { echo "no profile — run 'make test-ci' first"; exit 1; }
-	@./scripts/uncovered.sh $(COVER_PROFILE)
+	@.github/scripts/uncovered.sh $(COVER_PROFILE)
 
 ## cover-html: Open HTML coverage report in the browser (run 'make test-ci' first)
 cover-html:
@@ -321,6 +326,8 @@ check:
 	go vet ./cmd/... ./internal/...
 	@echo "==> arch-lint"
 	$(MAKE) arch-lint
+	@echo "==> platform-guards"
+	$(MAKE) platform-guards
 	@echo "==> metrics-lint"
 	$(MAKE) metrics-lint
 	@echo "==> alerts-test"
@@ -347,25 +354,32 @@ alerts-test:
 arch-lint:
 	$(GOARCHLINT) check --project-path .
 
+## platform-guards: Source scans that keep database access, events and the outbox on the platform libraries (complements the depguard lint rules)
+platform-guards:
+	@bash .github/scripts/check-database-access.sh
+	@bash .github/scripts/check-events-platform.sh
+	@bash .github/scripts/check-forbidden-events-bypass.sh
+	@bash .github/scripts/check-outbox-access.sh
+
 ## design-sync-check: Fail if a document kept in the design repository too differs (DESIGN_DIR=<checkout> reads it locally, else GH_TOKEN reads Haroon-BCBP/design)
 design-sync-check:
-	@scripts/design-sync-check.sh
+	@.github/scripts/design-sync-check.sh
 
 ## design-sync-check-test: Test the design-sync-check script against throwaway directories
 design-sync-check-test:
-	@scripts/design-sync-check_test.sh
+	@.github/scripts/design-sync-check_test.sh
 
 ## contract-check: Fail if a copied contract in api/contracts differs from its source; the source ref is the same-named branch of the source repo if it exists, else main (CONTRACT_SRC_REF overrides, CONTRACT_SRC_DIR=<checkout> reads it locally)
 contract-check:
-	@scripts/contract-check.sh
+	@.github/scripts/contract-check.sh
 
 ## contract-check-test: Test the contract-check script against throwaway repositories
 contract-check-test:
-	@scripts/contract-check_test.sh
+	@.github/scripts/contract-check_test.sh
 
-## contract-breaking: Fail on a breaking change to api/internal-openapi.yaml or docs/swagger/openapi.yaml against CONTRACT_BASE_REF (default origin/main)
+## contract-breaking: Report (never fail on) the breaking changes to api/internal-openapi.yaml and docs/swagger/openapi.yaml against CONTRACT_BASE_REF (default origin/main)
 contract-breaking:
-	@OASDIFF=$(OASDIFF) scripts/contract-breaking.sh
+	@OASDIFF=$(OASDIFF) .github/scripts/contract-breaking.sh
 
 ## lint: Run golangci-lint (read-only; exits non-zero on violations)
 lint:
@@ -404,7 +418,7 @@ docker-build:
 ## docker-lint: Lint Dockerfile with Hadolint (run 'make tools' to install)
 docker-lint:
 	$(HADOLINT) --config .hadolint.yaml Dockerfile
-	@scripts/dockerfile-credentials-check.sh
+	@.github/scripts/dockerfile-credentials-check.sh
 
 ## docker-trivy: Scan source and dependencies for HIGH/CRITICAL CVEs (run 'make tools' to install)
 docker-trivy:
@@ -506,17 +520,16 @@ pin-base-images:
 ## setup: First-time onboarding — copy .env.example → .env and install git hooks
 setup:
 	@test -f .env || cp .env.example .env
-	@mkdir -p .git/hooks
-	@cp .githooks/pre-commit .git/hooks/pre-commit
-	@chmod +x .git/hooks/pre-commit
+	@$(MAKE) --no-print-directory install-hooks
 	@echo "✓ Environment ready (.env) and git hooks installed"
 
-## install-hooks: (Re)install the local pre-commit hook — run after .githooks/pre-commit changes
+## install-hooks: (Re)install the pre-commit and pre-push hooks — run after .githooks/* changes
 install-hooks:
 	@mkdir -p .git/hooks
-	@cp .githooks/pre-commit .git/hooks/pre-commit
-	@chmod +x .git/hooks/pre-commit
-	@echo "✓ Installed git hooks"
+	@for hook in pre-commit pre-push; do \
+		cp .githooks/$$hook .git/hooks/$$hook && chmod +x .git/hooks/$$hook; \
+	done
+	@echo "✓ Installed git hooks (pre-commit, pre-push)"
 
 ## docker-up: Start local infra (PostgreSQL + Valkey + PgBouncer)
 docker-up:

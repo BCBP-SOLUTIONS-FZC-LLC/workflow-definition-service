@@ -21,8 +21,6 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/service"
 )
 
-const w13dProblemBase = "https://api.workflow.platform/errors/"
-
 type w13dLogEntry struct {
 	msg    string
 	fields map[string]any
@@ -143,13 +141,12 @@ func TestUpdateDraft_EmptyOrWhitespaceBody_Returns400NotValidJSON(t *testing.T) 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			assert.False(t, reached, "an empty body never reaches the draft service")
 			prob := decodeProblem(t, w)
-			assert.Equal(t, w13dProblemBase+"bad-request", prob["type"])
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, "request body is not valid JSON", prob["detail"])
+			assert.Equal(t, wantProblemType("VALIDATION_FAILED"), prob["type"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.Equal(t, "The request body is empty.", prob["detail"])
 			assert.EqualValues(t, http.StatusBadRequest, prob["status"])
 			assert.Equal(t, w13dDraftPath(), prob["instance"])
-			assert.NotContains(t, prob, "invalid_params")
-			assert.Len(t, log.warnCalls, 1, "the raw bind error is logged, not returned")
+			assert.NotContains(t, prob, "validationErrors")
 		})
 	}
 }
@@ -188,25 +185,24 @@ func TestUpdateDraft_RecordVersionOfTheWrongType_Returns400NamingTheField(t *tes
 			assert.False(t, reached, "a refused body never reaches the draft service")
 			var prob struct {
 				Type          string `json:"type"`
-				Code          string `json:"code"`
+				Code          string `json:"errorCode"`
 				Detail        string `json:"detail"`
 				Status        int    `json:"status"`
 				Instance      string `json:"instance"`
 				InvalidParams []struct {
-					Name   string `json:"name"`
-					Reason string `json:"reason"`
-				} `json:"invalid_params"`
+					Name   string `json:"field"`
+					Reason string `json:"message"`
+				} `json:"validationErrors"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &prob))
-			assert.Equal(t, w13dProblemBase+"bad-request", prob.Type)
-			assert.Equal(t, "BAD_REQUEST", prob.Code)
-			assert.Equal(t, "request body has a field of the wrong type", prob.Detail)
+			assert.Equal(t, wantProblemType("VALIDATION_FAILED"), prob.Type)
+			assert.Equal(t, "VALIDATION_FAILED", prob.Code)
+			assert.Empty(t, prob.Detail)
 			assert.Equal(t, http.StatusBadRequest, prob.Status)
 			assert.Equal(t, w13dDraftPath(), prob.Instance)
 			require.Len(t, prob.InvalidParams, 1)
 			assert.Equal(t, "record_version", prob.InvalidParams[0].Name)
-			assert.Equal(t, "has the wrong type", prob.InvalidParams[0].Reason)
-			assert.Len(t, log.warnCalls, 1, "the raw bind error is logged, not returned")
+			assert.Equal(t, "must be an integer", prob.InvalidParams[0].Reason)
 		})
 	}
 }
@@ -283,8 +279,8 @@ func TestDiscardDraft_CallerWithoutAnAdminRole_Returns403Forbidden(t *testing.T)
 			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 			assert.False(t, discarded, "a caller without an admin role never reaches the draft service")
 			prob := decodeProblem(t, w)
-			assert.Equal(t, w13dProblemBase+"forbidden", prob["type"])
-			assert.Equal(t, "FORBIDDEN", prob["code"])
+			assert.Equal(t, wantProblemType("FORBIDDEN"), prob["type"])
+			assert.Equal(t, "FORBIDDEN", prob["errorCode"])
 			assert.Equal(t, "caller lacks tenant_admin/tenant_owner role", prob["detail"])
 			assert.EqualValues(t, http.StatusForbidden, prob["status"])
 			assert.Equal(t, w13dDraftPath(), prob["instance"])
@@ -331,5 +327,5 @@ func TestDiscardDraft_RealService_ExistingDraft_Returns204WithEmptyBodyAndLogsIt
 
 	after := do(router, adminReq(http.MethodGet, w13dDraftPath(), nil))
 	require.Equal(t, http.StatusNotFound, after.Code, after.Body.String())
-	assert.Equal(t, "DRAFT_NOT_FOUND", decodeProblem(t, after)["code"], "the discarded draft can no longer be read")
+	assert.Equal(t, "DRAFT_NOT_FOUND", decodeProblem(t, after)["errorCode"], "the discarded draft can no longer be read")
 }

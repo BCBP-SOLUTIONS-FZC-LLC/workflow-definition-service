@@ -109,7 +109,7 @@ func TestPromoteVersion_AVersionOrWorkflowThatCannotBePromoted_AnswersTheMatchin
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			assert.Equal(t, "application/problem+json", strings.Split(w.Header().Get("Content-Type"), ";")[0])
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
 			assert.Contains(t, prob["detail"], tc.wantDetail)
 			assert.EqualValues(t, tc.wantStatus, prob["status"])
 			assert.Equal(t, w7cPromotePath(), prob["instance"])
@@ -213,7 +213,7 @@ func TestGetVersionValidation_TheDatabaseIsUnreachableWhileLoadingTheVersion_Ret
 
 	require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+	assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 	assert.Equal(t, "an upstream dependency is temporarily unavailable", prob["detail"])
 	assert.NotContains(t, w.Body.String(), "connection refused")
 	assert.NotContains(t, w.Body.String(), "is_valid", "an outage is not a validation verdict")
@@ -271,9 +271,9 @@ func TestGetVersionDiff_VersionsWhoseDocumentsCannotBeParsed_Return400InvalidBPM
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_BPMN_XML", prob["code"])
+			assert.Equal(t, "INVALID_BPMN_XML", prob["errorCode"])
 			assert.Equal(t, "the BPMN document could not be parsed", prob["detail"])
-			assert.NotContains(t, w.Body.String(), "invalid_params")
+			assert.NotContains(t, w.Body.String(), "validationErrors")
 			assert.NotContains(t, w.Body.String(), "Process_Open", "the parser's text stays out of the response")
 		})
 	}

@@ -248,7 +248,7 @@ func TestCloneVersion_KeyReusedWithAnotherBody_Returns409AndRunsTheCloneOnce(t *
 
 	require.Equal(t, http.StatusConflict, other.Code, other.Body.String())
 	prob := decodeProblem(t, other)
-	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", prob["code"])
+	assert.Equal(t, "IDEMPOTENCY_KEY_REPLAY", prob["errorCode"])
 	assert.Equal(t, 1, calls.count(), "a different body under a used key must not clone again")
 	assert.Equal(t, 1, w11cStoredResponses(cache), "the first response stays stored")
 }
@@ -380,8 +380,8 @@ func TestDiscardDraft_IdempotencyKeyLongerThan256Bytes_Returns400AndDoesNotDisca
 			assert.Equal(t, tc.wantCalls, calls.count())
 			if tc.wantStatus == http.StatusBadRequest {
 				prob := decodeProblem(t, w)
-				assert.Equal(t, "BAD_REQUEST", prob["code"])
-				assert.Equal(t, "https://api.workflow.platform/errors/bad-request", prob["type"])
+				assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
+				assert.Equal(t, wantProblemType("BAD_REQUEST"), prob["type"])
 				assert.Equal(t, "Idempotency-Key must be at most 256 bytes", prob["detail"])
 			}
 		})

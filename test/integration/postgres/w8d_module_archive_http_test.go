@@ -115,10 +115,10 @@ func TestModuleArchive_HTTP_OwnModuleIsArchivedAndAnotherTenantsModuleIsNotFound
 			Status   int    `json:"status"`
 			Detail   string `json:"detail"`
 			Instance string `json:"instance"`
-			Code     string `json:"code"`
+			Code     string `json:"errorCode"`
 		}
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
-		assert.Equal(t, "https://api.workflow.platform/errors/not-found", problem.Type)
+		assert.Equal(t, "https://errors.company.com/platform/not-found", problem.Type)
 		assert.Equal(t, http.StatusNotFound, problem.Status)
 		assert.Equal(t, "NOT_FOUND", problem.Code)
 		assert.Contains(t, problem.Detail, "resource not found")
@@ -141,7 +141,7 @@ func TestModuleArchive_HTTP_OwnModuleIsArchivedAndAnotherTenantsModuleIsNotFound
 		require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 		var problem map[string]any
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem), w.Body.String())
-		assert.Equal(t, "NOT_FOUND", problem["code"])
+		assert.Equal(t, "NOT_FOUND", problem["errorCode"])
 		state := w8dReadModuleState(t, superPool, module.ID, versions[0].ID)
 		assert.Equal(t, "PUBLISHED", state.versionStatus, "the owner's version is untouched")
 		require.NotNil(t, state.activeVersionID, "the owner's module keeps its active version")

@@ -16,7 +16,7 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/port"
 )
 
-// NewTestValkey starts a valkey/valkey:8-alpine container and returns a
+// NewTestValkey starts a valkey/valkey:9.2-alpine container and returns a
 // port.CacheStore backed by it. Registers t.Cleanup to terminate the container.
 // Skipped when testing.Short() is true (Docker required).
 func NewTestValkey(t *testing.T) port.CacheStore {
@@ -24,7 +24,7 @@ func NewTestValkey(t *testing.T) port.CacheStore {
 	return valkeyadapter.NewCache(NewTestValkeyClient(t))
 }
 
-// NewTestValkeyClient starts a valkey/valkey:8-alpine container and returns a
+// NewTestValkeyClient starts a valkey/valkey:9.2-alpine container and returns a
 // client connected to it. Registers t.Cleanup to close the client and terminate
 // the container. Skipped when testing.Short() is true (Docker required).
 func NewTestValkeyClient(t *testing.T) *redis.Client {
@@ -37,7 +37,7 @@ func NewTestValkeyClient(t *testing.T) *redis.Client {
 	ctx := context.Background()
 
 	req := testcontainers.ContainerRequest{
-		Image:        "valkey/valkey:8-alpine",
+		Image:        "valkey/valkey:9.2-alpine",
 		ExposedPorts: []string{"6379/tcp"},
 		WaitingFor: wait.ForLog("Ready to accept connections").
 			WithStartupTimeout(60 * time.Second),

@@ -15,7 +15,7 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/adapter/inbound/http/middleware"
 )
 
-const w12cTypeUnsupportedMedia = "https://api.workflow.platform/errors/unsupported-media-type"
+const w12cTypeUnsupportedMedia = "https://errors.company.com/platform/unsupported-media-type"
 
 func w12cRouter(reached *bool, pre ...gin.HandlerFunc) *gin.Engine {
 	gin.SetMode(gin.TestMode)
@@ -42,7 +42,7 @@ func w12cAssertUnsupportedMedia(t *testing.T, w *httptest.ResponseRecorder) {
 	p := w12cDecode(t, w)
 	assert.Equal(t, w12cTypeUnsupportedMedia, p["type"])
 	assert.Equal(t, float64(http.StatusUnsupportedMediaType), p["status"])
-	assert.Equal(t, "UNSUPPORTED_MEDIA_TYPE", p["code"])
+	assert.Equal(t, "UNSUPPORTED_MEDIA_TYPE", p["errorCode"])
 	assert.Equal(t, "Content-Type must be application/json", p["detail"])
 	assert.Equal(t, "/x", p["instance"])
 }
@@ -184,35 +184,29 @@ func TestMiddlewareProblem_InstanceIsThePathWithoutTheQueryString(t *testing.T) 
 	}
 }
 
-func TestMiddlewareProblem_CorrelationIdsComeFromTheResponseHeadersAndAreOmittedWhenUnset(t *testing.T) {
+func TestMiddlewareProblem_TheTraceIDComesFromTheRequestAndNoRequestIDIsInTheBody(t *testing.T) {
 	cases := []struct {
-		name          string
-		responseHdrs  map[string]string
-		requestHdrs   map[string]string
-		wantTraceID   string
-		wantRequestID string
+		name         string
+		responseHdrs map[string]string
+		requestHdrs  map[string]string
+		wantTraceID  string
 	}{
 		{
-			name:         "both response headers set",
-			responseHdrs: map[string]string{"X-Trace-ID": "zzq-trace-1", "X-Request-ID": "zzq-request-1"},
-			wantTraceID:  "zzq-trace-1", wantRequestID: "zzq-request-1",
+			name:        "a traceparent on the request gives its trace-id",
+			requestHdrs: map[string]string{"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "X-Request-ID": "zzq-request-1"},
+			wantTraceID: "4bf92f3577b34da6a3ce929d0e0e4736",
 		},
 		{
-			name:         "only the trace header set",
-			responseHdrs: map[string]string{"X-Trace-ID": "zzq-trace-2"},
-			wantTraceID:  "zzq-trace-2",
+			name:        "an X-Request-ID on the request is the trace id without a traceparent",
+			requestHdrs: map[string]string{"X-Request-ID": "zzq-request-2"},
+			wantTraceID: "zzq-request-2",
 		},
 		{
-			name:          "only the request header set",
-			responseHdrs:  map[string]string{"X-Request-ID": "zzq-request-3"},
-			wantRequestID: "zzq-request-3",
+			name:         "ids set only on the response are not copied",
+			responseHdrs: map[string]string{"X-Trace-ID": "zzq-trace-3", "X-Request-ID": "zzq-request-3"},
 		},
 		{
 			name: "neither set",
-		},
-		{
-			name:        "ids sent only on the request are not copied",
-			requestHdrs: map[string]string{"X-Trace-ID": "zzq-from-client", "X-Request-ID": "zzq-from-client"},
 		},
 	}
 	for _, tc := range cases {
@@ -235,15 +229,13 @@ func TestMiddlewareProblem_CorrelationIdsComeFromTheResponseHeadersAndAreOmitted
 			w12cAssertUnsupportedMedia(t, w)
 			p := w12cDecode(t, w)
 			if tc.wantTraceID == "" {
-				assert.NotContains(t, p, "trace_id")
+				assert.Regexp(t, `^[0-9a-f]{32}$`, p["traceId"], "a generated trace id")
+				assert.NotContains(t, []any{"zzq-trace-3", "zzq-request-3"}, p["traceId"])
 			} else {
-				assert.Equal(t, tc.wantTraceID, p["trace_id"])
+				assert.Equal(t, tc.wantTraceID, p["traceId"])
 			}
-			if tc.wantRequestID == "" {
-				assert.NotContains(t, p, "request_id")
-			} else {
-				assert.Equal(t, tc.wantRequestID, p["request_id"])
-			}
+			assert.NotContains(t, p, "request_id")
+			assert.NotContains(t, p, "trace_id")
 		})
 	}
 }

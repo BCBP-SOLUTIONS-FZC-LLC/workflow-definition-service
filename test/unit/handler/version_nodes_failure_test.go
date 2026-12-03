@@ -42,7 +42,7 @@ func TestGetVersionNodes_StoredVersionCannotBeRead_ReturnsProblem(t *testing.T) 
 			version:    &domain.WorkflowVersion{ID: testVerID, WorkflowID: testWFID, TenantID: testTenantID, Status: domain.VersionStatusPublished, CompiledPlanJSON: &notJSON},
 			wantStatus: http.StatusInternalServerError,
 			wantCode:   "INTERNAL_ERROR",
-			wantDetail: "an unexpected error occurred",
+			wantDetail: "",
 		},
 		{
 			name:       "database unreachable",
@@ -58,8 +58,8 @@ func TestGetVersionNodes_StoredVersionCannotBeRead_ReturnsProblem(t *testing.T) 
 			w := do(nodesRouterOverStoredVersion(t, tc.version, tc.getErr), req(http.MethodGet, nodesPath, nil))
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 		})
 	}
 }
@@ -84,7 +84,7 @@ func TestGetVersionNodes_WorkflowIDIsNotAUUID_Returns400(t *testing.T) {
 			w := do(newRouter(newHandler(nil, nil, vs, nil)), req(http.MethodGet, tc.path, nil))
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 			assert.Equal(t, tc.want, prob["detail"])
 			assert.False(t, called, "the service must not be reached with a malformed id")
 		})

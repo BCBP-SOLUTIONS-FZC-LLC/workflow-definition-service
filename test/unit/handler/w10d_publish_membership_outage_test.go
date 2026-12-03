@@ -115,8 +115,8 @@ func w10dAssertPublish503(t *testing.T, w *httptest.ResponseRecorder, hidden ...
 	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	assert.Equal(t, w10dProblemBase+"service-unavailable", body["type"])
-	assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["code"])
+	assert.Equal(t, wantProblemType("UPSTREAM_UNAVAILABLE"), body["type"])
+	assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["errorCode"])
 	assert.Equal(t, "an upstream dependency is temporarily unavailable", body["detail"])
 	assert.EqualValues(t, http.StatusServiceUnavailable, body["status"])
 	assert.Equal(t, w10dPublishPath(), body["instance"])
@@ -149,7 +149,7 @@ func TestPublishVersion_MembershipEligibilityFailingOnEveryAttempt_Is503Upstream
 		{name: "no answer before the client timeout on every attempt", answer: blockUntilTheClientGivesUp, timeout: 250 * time.Millisecond, wantCalls: 3},
 		{name: "an answer that is not a 200 or a 5xx", answer: w10dAlwaysStatus(http.StatusConflict), timeout: 5 * time.Second, wantCalls: 1},
 		{name: "a 200 that is not json", answer: func(_ int, w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{bad")) }, timeout: 5 * time.Second, wantCalls: 1},
-		{name: "a 200 without the eligible flag", answer: func(_ int, w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"reason":"w10d"}`)) }, timeout: 5 * time.Second, wantCalls: 1},
+		{name: "a 200 without the eligible flag", answer: func(_ int, w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"message":"w10d"}`)) }, timeout: 5 * time.Second, wantCalls: 1},
 		{name: "connection refused", refused: true, timeout: 5 * time.Second},
 	}
 	for _, tc := range cases {

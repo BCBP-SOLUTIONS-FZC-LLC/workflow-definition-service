@@ -10,6 +10,8 @@
 | MINOR | A backward-compatible capability: a new endpoint, optional field, or validation rule |
 | PATCH | A backward-compatible fix, a dependency bump, or a docs-only correction |
 
+While the major version is `0`, a breaking change to a public contract ships as a MINOR release, and the CHANGELOG section of that release says so and carries a **Migration** bullet.
+
 ## What is public
 
 | In scope | Out of scope |

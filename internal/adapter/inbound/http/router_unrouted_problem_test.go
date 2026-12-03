@@ -15,12 +15,11 @@ import (
 )
 
 type unroutedProblemBody struct {
-	Type      string `json:"type"`
-	Status    int    `json:"status"`
-	Code      string `json:"code"`
-	Instance  string `json:"instance"`
-	TraceID   string `json:"trace_id"`
-	RequestID string `json:"request_id"`
+	Type     string `json:"type"`
+	Status   int    `json:"status"`
+	Code     string `json:"errorCode"`
+	Instance string `json:"instance"`
+	TraceID  string `json:"traceId"`
 }
 
 func newUnroutedEngine(appEnv string) *gin.Engine {
@@ -90,9 +89,9 @@ func TestRouter_UnroutedRequest_ReturnsNotFoundProblem(t *testing.T) {
 
 			require.Equal(t, http.StatusNotFound, w.Code)
 			body := decodeUnroutedProblem(t, w)
-			assert.Equal(t, "https://api.workflow.platform/errors/not-found", body.Type)
+			assert.Equal(t, "https://errors.company.com/platform/not-found", body.Type)
 			assert.Equal(t, http.StatusNotFound, body.Status)
-			assert.Equal(t, "NOT_FOUND", body.Code)
+			assert.Equal(t, "ROUTE_NOT_FOUND", body.Code)
 			assert.Equal(t, tc.wantInstance, body.Instance)
 		})
 	}
@@ -106,13 +105,13 @@ func TestRouter_UnroutedRequest_ProblemCarriesTraceAndRequestIDHeaders(t *testin
 
 	require.Equal(t, http.StatusNotFound, w.Code)
 	body := decodeUnroutedProblem(t, w)
-	assert.Equal(t, "NOT_FOUND", body.Code)
+	assert.Equal(t, "ROUTE_NOT_FOUND", body.Code)
 	traceHeader := w.Header().Get("X-Trace-ID")
 	requestHeader := w.Header().Get("X-Request-ID")
 	require.NotEmpty(t, traceHeader, "the observability middleware sets X-Trace-ID")
 	require.NotEmpty(t, requestHeader, "the observability middleware sets X-Request-ID")
 	assert.Equal(t, traceHeader, body.TraceID)
-	assert.Equal(t, requestHeader, body.RequestID)
+	assert.NotContains(t, w.Body.String(), "request_id", "the request id travels in the X-Request-ID header only")
 }
 
 func TestRouter_DevOnlyRoutesOutsideDev_ReturnNotFoundProblem(t *testing.T) {
@@ -135,7 +134,7 @@ func TestRouter_DevOnlyRoutesOutsideDev_ReturnNotFoundProblem(t *testing.T) {
 
 			require.Equal(t, http.StatusNotFound, w.Code)
 			body := decodeUnroutedProblem(t, w)
-			assert.Equal(t, "NOT_FOUND", body.Code)
+			assert.Equal(t, "ROUTE_NOT_FOUND", body.Code)
 			assert.Equal(t, tc.target, body.Instance)
 		})
 	}

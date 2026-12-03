@@ -34,7 +34,6 @@ import (
 
 const (
 	w10dEventsPath       = "/api/v1/internal/events"
-	w10dProblemBase      = "https://api.workflow.platform/errors/"
 	w10dInvalidationText = "Default assignee is no longer eligible: Department membership revoked"
 )
 
@@ -166,13 +165,17 @@ func w10dAssertEventFailureBody(t *testing.T, w *httptest.ResponseRecorder, secr
 	assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	assert.Equal(t, w10dProblemBase+"internal-error", body["type"])
-	assert.Equal(t, "INTERNAL_ERROR", body["code"])
-	assert.Equal(t, "failed to process event", body["detail"])
+	assert.Equal(t, wantProblemType("INTERNAL_ERROR"), body["type"])
+	assert.Equal(t, "INTERNAL_ERROR", body["errorCode"])
+	assert.NotContains(t, body, "detail", "a 500 carries no detail")
 	assert.EqualValues(t, http.StatusInternalServerError, body["status"])
 	assert.Equal(t, w10dEventsPath, body["instance"])
+	delete(body, "traceId")
+	delete(body, "timestamp")
+	rest, err := json.Marshal(body)
+	require.NoError(t, err)
 	for _, secret := range secrets {
-		assert.NotContains(t, w.Body.String(), secret, "the execution service's address and the call's text stay out of the answer")
+		assert.NotContains(t, string(rest), secret, "the execution service's address and the call's text stay out of the answer")
 	}
 }
 

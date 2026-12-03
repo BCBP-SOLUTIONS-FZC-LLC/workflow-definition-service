@@ -31,14 +31,15 @@ import (
 const (
 	w6bAliasPath       = "/api/v1/internal/connector-aliases/rest"
 	w6bEventsPath      = "/api/v1/internal/events"
-	w6bProblemBadReq   = "https://api.workflow.platform/errors/bad-request"
-	w6bProblemInvalid  = "https://api.workflow.platform/errors/validation-failed"
-	w6bProblemInternal = "https://api.workflow.platform/errors/internal-error"
+	w6bProblemBadReq   = "https://errors.company.com/platform/bad-request"
+	w6bProblemInvalid  = "https://errors.company.com/platform/validation-failed"
+	w6bProblemInternal = "https://errors.company.com/platform/internal-error"
+	w6bProblemInput    = "https://errors.company.com/definition/invalid-input"
 )
 
 type w6bParam struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string `json:"field"`
+	Reason string `json:"message"`
 }
 
 type w6bProblem struct {
@@ -47,8 +48,8 @@ type w6bProblem struct {
 	Status        int        `json:"status"`
 	Detail        string     `json:"detail"`
 	Instance      string     `json:"instance"`
-	Code          string     `json:"code"`
-	InvalidParams []w6bParam `json:"invalid_params"`
+	Code          string     `json:"errorCode"`
+	InvalidParams []w6bParam `json:"validationErrors"`
 }
 
 func w6bDecodeProblem(t *testing.T, w *httptest.ResponseRecorder) w6bProblem {
@@ -81,35 +82,6 @@ func w6bRegisterMetrics(t *testing.T) {
 	})
 	observability.Register()
 }
-
-type w6bLogEntry struct {
-	msg    string
-	fields map[string]any
-}
-
-type w6bCapLogger struct {
-	mu     sync.Mutex
-	warns  []w6bLogEntry
-	errors []w6bLogEntry
-}
-
-func (l *w6bCapLogger) Debug(string, map[string]any) { /* not asserted */ }
-func (l *w6bCapLogger) Info(string, map[string]any)  { /* not asserted */ }
-func (l *w6bCapLogger) Fatal(string, map[string]any) { /* not asserted */ }
-
-func (l *w6bCapLogger) Warn(msg string, fields map[string]any) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.warns = append(l.warns, w6bLogEntry{msg: msg, fields: fields})
-}
-
-func (l *w6bCapLogger) Error(msg string, fields map[string]any) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.errors = append(l.errors, w6bLogEntry{msg: msg, fields: fields})
-}
-
-var _ port.Logger = (*w6bCapLogger)(nil)
 
 type w6bConnectorFake struct {
 	mu sync.Mutex
@@ -209,9 +181,9 @@ func w6bAssertAliasFieldRefused(t *testing.T, field string, apply func(map[strin
 
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	p := w6bDecodeProblem(t, w)
-	assert.Equal(t, "BAD_REQUEST", p.Code)
-	assert.Equal(t, w6bProblemBadReq, p.Type)
-	assert.Equal(t, "request body has missing or invalid fields", p.Detail)
+	assert.Equal(t, "VALIDATION_FAILED", p.Code)
+	assert.Equal(t, wantProblemType("VALIDATION_FAILED"), p.Type)
+	assert.Empty(t, p.Detail)
 	assert.Equal(t, w6bAliasPath, p.Instance)
 	assert.Equal(t, []w6bParam{{Name: field, Reason: "is required"}}, p.InvalidParams)
 	assert.Empty(t, conn.aliasCalls, "a body missing %s must not reach the service", field)
@@ -259,7 +231,7 @@ func TestWriteConnectorRestAlias_InvalidAliasInput_Returns400InvalidInputWithErr
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6bDecodeProblem(t, w)
 			assert.Equal(t, "INVALID_INPUT", p.Code)
-			assert.Equal(t, w6bProblemBadReq, p.Type)
+			assert.Equal(t, w6bProblemInput, p.Type)
 			assert.Equal(t, tc.wantDetail, p.Detail)
 			assert.Empty(t, p.InvalidParams)
 			require.Len(t, conn.aliasCalls, 1)
@@ -279,7 +251,7 @@ func TestWriteConnectorCredential_InvalidCredentialInput_Returns400InvalidInputW
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	p := w6bDecodeProblem(t, w)
 	assert.Equal(t, "INVALID_INPUT", p.Code)
-	assert.Equal(t, w6bProblemBadReq, p.Type)
+	assert.Equal(t, w6bProblemInput, p.Type)
 	assert.Equal(t, "invalid connector credential input: field_name is not an input of connector storage", p.Detail)
 	assert.Empty(t, p.InvalidParams)
 	assert.NotContains(t, w.Body.String(), "hunter2-secret")
@@ -310,7 +282,7 @@ func TestInternalEvents_BodyThatIsNotAnEnvelope_Returns400AndCountsBadPayload(t 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6bDecodeProblem(t, w)
 			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w6bProblemBadReq, p.Type)
+			assert.Equal(t, wantProblemType("BAD_REQUEST"), p.Type)
 			assert.Equal(t, "invalid event envelope", p.Detail)
 			assert.Equal(t, w6bEventsPath, p.Instance)
 			assert.Equal(t, before+1, testutil.ToFloat64(counter), "one bad_payload under the unknown event type")
@@ -360,10 +332,10 @@ func TestCreateWorkflow_FieldOfTheWrongType_NamesFieldAndSaysWrongType(t *testin
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6bDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, w6bProblemBadReq, p.Type)
-			assert.Equal(t, "request body has a field of the wrong type", p.Detail)
-			assert.Equal(t, []w6bParam{{Name: tc.field, Reason: "has the wrong type"}}, p.InvalidParams)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Equal(t, wantProblemType("VALIDATION_FAILED"), p.Type)
+			assert.Empty(t, p.Detail)
+			assert.Equal(t, []w6bParam{{Name: tc.field, Reason: "must be a string"}}, p.InvalidParams)
 			assert.Zero(t, *calls)
 		})
 	}
@@ -387,8 +359,8 @@ func TestCreateWorkflow_MissingOrEmptyRequiredFields_ReasonIsRequired(t *testing
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6bDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
-			assert.Equal(t, "request body has missing or invalid fields", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
+			assert.Empty(t, p.Detail)
 			var names []string
 			for _, param := range p.InvalidParams {
 				names = append(names, param.Name)
@@ -452,7 +424,7 @@ func TestCreateWorkflow_TextOverItsLimitCountedInRunes_Returns422(t *testing.T) 
 			assert.Zero(t, *calls, "an over-long field must not reach the service")
 			p := w6bDecodeProblem(t, w)
 			assert.Equal(t, "INVALID_INPUT", p.Code)
-			assert.Equal(t, w6bProblemInvalid, p.Type)
+			assert.Equal(t, w6bProblemInput, p.Type)
 			assert.Equal(t, "request fields exceed maximum length", p.Detail)
 			assert.Equal(t, tc.want, p.InvalidParams)
 		})
@@ -474,7 +446,7 @@ func TestGetWorkflow_VersionsLimitOutsideRangeOrNotAnInteger_Returns400InvalidIn
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6bDecodeProblem(t, w)
 			assert.Equal(t, "INVALID_INPUT", p.Code)
-			assert.Equal(t, w6bProblemBadReq, p.Type)
+			assert.Equal(t, w6bProblemInput, p.Type)
 			assert.Equal(t, "query parameters are invalid", p.Detail)
 			assert.Equal(t, []w6bParam{{Name: "versions_limit", Reason: "must be an integer between 1 and 100"}}, p.InvalidParams)
 			assert.False(t, called, "a bad versions_limit must not reach the service")
@@ -517,12 +489,12 @@ func TestListWorkflows_NoIdentityInContext_Returns500MissingRequestContext(t *te
 	p := w6bDecodeProblem(t, w)
 	assert.Equal(t, "INTERNAL_ERROR", p.Code)
 	assert.Equal(t, w6bProblemInternal, p.Type)
-	assert.Equal(t, "missing request context", p.Detail)
+	assert.Empty(t, p.Detail, "a 5xx carries no detail")
 	assert.Equal(t, "/api/v1/workflows", p.Instance)
 	assert.False(t, called, "the list must not run without an identity")
 }
 
-func TestListWorkflows_ServiceFailure_LogsRequestFieldsOnlyFor5xx(t *testing.T) {
+func TestListWorkflows_ServiceFailure_CarriesItsCauseToTheBoundaryForAServerFailure(t *testing.T) {
 	cases := []struct {
 		name       string
 		err        error
@@ -536,13 +508,12 @@ func TestListWorkflows_ServiceFailure_LogsRequestFieldsOnlyFor5xx(t *testing.T) 
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			log := &w6bCapLogger{}
 			var gotTenant uuid.UUID
 			wf := &fakeWorkflowSvc{list: func(_ context.Context, tenantID uuid.UUID, _ port.WorkflowFilter) ([]*domain.Workflow, int64, error) {
 				gotTenant = tenantID
 				return nil, 0, tc.err
 			}}
-			h := handler.New(handler.Services{Workflows: wf, Log: log})
+			h := handler.New(handler.Services{Workflows: wf})
 
 			w := do(newRouter(h), req(http.MethodGet, "/api/v1/workflows", nil))
 
@@ -550,25 +521,14 @@ func TestListWorkflows_ServiceFailure_LogsRequestFieldsOnlyFor5xx(t *testing.T) 
 			assert.Equal(t, testTenantID, gotTenant)
 			assert.Equal(t, tc.wantCode, w6bDecodeProblem(t, w).Code)
 			assert.NotContains(t, w.Body.String(), "hunter2")
-			if !tc.wantLogged {
-				assert.Empty(t, log.errors)
-				return
+			if tc.wantLogged {
+				requireOneAttachedCause(t, w, tc.err.Error())
 			}
-			require.Len(t, log.errors, 1)
-			entry := log.errors[0]
-			assert.Equal(t, "request failed", entry.msg)
-			assert.Equal(t, tc.wantStatus, entry.fields["status"])
-			assert.Equal(t, tc.wantCode, entry.fields["code"])
-			assert.Equal(t, tc.err.Error(), entry.fields["error"])
-			assert.Equal(t, testTenantID.String(), entry.fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), entry.fields["user_id"])
-			assert.Equal(t, "/api/v1/workflows", entry.fields["path"])
-			assert.Equal(t, "", entry.fields["trace_id"], "no span is active, so the trace id is empty")
 		})
 	}
 }
 
-func TestCreateWorkflow_RefusedBody_LogsWarningWithRoutePatternAndRawErrorOnly(t *testing.T) {
+func TestCreateWorkflow_RefusedBody_AnswersTheSharedValidationProblemWithoutTheRawError(t *testing.T) {
 	updateDraft := &fakeDraftSvc{}
 	cases := []struct {
 		name        string
@@ -582,36 +542,30 @@ func TestCreateWorkflow_RefusedBody_LogsWarningWithRoutePatternAndRawErrorOnly(t
 	}{
 		{
 			name: "truncated json on a fixed route", method: http.MethodPost, path: "/api/v1/workflows", body: `{"key": `,
-			wantPath: "/api/v1/workflows", wantErrLike: "decode request body: unexpected EOF", wantDetail: "request body is not valid JSON",
+			wantPath: "/api/v1/workflows", wantErrLike: "decode request body: unexpected EOF", wantDetail: "The request body is not valid JSON.",
 		},
 		{
 			name: "truncated json on a route with a parameter", method: http.MethodPut, path: "/api/v1/workflows/" + testWFID.String() + "/draft", body: `{"name": `,
-			wantPath: "/api/v1/workflows/:id/draft", wantErrLike: "decode request body: unexpected EOF", wantDetail: "request body is not valid JSON",
+			wantPath: "/api/v1/workflows/:id/draft", wantErrLike: "decode request body: unexpected EOF", wantDetail: "The request body is not valid JSON.",
 		},
 		{
 			name: "a field of the wrong type", method: http.MethodPost, path: "/api/v1/workflows", body: `{"key":5,"name":"n","bpmn_xml":"x"}`,
-			wantPath: "/api/v1/workflows", wantErrLike: "cannot unmarshal number", wantDetail: "request body has a field of the wrong type",
-			wantParams: []w6bParam{{Name: "key", Reason: "has the wrong type"}},
+			wantPath: "/api/v1/workflows", wantErrLike: "cannot unmarshal number", wantDetail: "",
+			wantParams: []w6bParam{{Name: "key", Reason: "must be a string"}},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			log := &w6bCapLogger{}
-			h := handler.New(handler.Services{Workflows: &fakeWorkflowSvc{}, Drafts: updateDraft, Log: log})
+			h := handler.New(handler.Services{Workflows: &fakeWorkflowSvc{}, Drafts: updateDraft})
 
 			w := do(newRouter(h), w6bRawReq(tc.method, tc.path, tc.body, true))
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6bDecodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", p.Code)
+			assert.Equal(t, "VALIDATION_FAILED", p.Code)
 			assert.Equal(t, tc.wantDetail, p.Detail)
 			assert.Equal(t, tc.wantParams, p.InvalidParams)
-			assert.NotContains(t, w.Body.String(), tc.wantErrLike, "the raw error is logged, not returned")
-			require.Len(t, log.warns, 1)
-			assert.Equal(t, "invalid request body", log.warns[0].msg)
-			assert.Equal(t, tc.wantPath, log.warns[0].fields["path"])
-			errText, _ := log.warns[0].fields["error"].(string)
-			assert.Contains(t, errText, tc.wantErrLike)
+			assert.NotContains(t, w.Body.String(), tc.wantErrLike, "the raw error is not returned")
 		})
 	}
 }
@@ -623,8 +577,8 @@ func TestCreateWorkflow_RefusedBodyWithoutLogger_StillAnswers400(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	p := w6bDecodeProblem(t, w)
-	assert.Equal(t, "BAD_REQUEST", p.Code)
-	assert.Equal(t, "request body is not valid JSON", p.Detail)
+	assert.Equal(t, "VALIDATION_FAILED", p.Code)
+	assert.Equal(t, "The request body is not valid JSON.", p.Detail)
 	assert.Zero(t, *calls)
 }
 
@@ -644,7 +598,7 @@ func TestCreateWorkflow_ManyOrLongUnknownFields_AreCappedAndTruncatedInTheProble
 
 		require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 		p := w6bDecodeProblem(t, w)
-		assert.Equal(t, "request body has fields this endpoint does not define", p.Detail)
+		assert.Empty(t, p.Detail)
 		var got []string
 		for _, param := range p.InvalidParams {
 			got = append(got, param.Name)

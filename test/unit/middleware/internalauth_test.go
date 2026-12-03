@@ -64,7 +64,7 @@ func TestRequireSystemCaller(t *testing.T) {
 				return
 			}
 			var p struct {
-				Code   string `json:"code"`
+				Code   string `json:"errorCode"`
 				Detail string `json:"detail"`
 			}
 			if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {

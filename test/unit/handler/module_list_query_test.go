@@ -160,7 +160,7 @@ func TestListModulesQuery_StorageFailure_IsAnInternalProblemThatHidesTheCause(t 
 
 			require.Equal(t, http.StatusInternalServerError, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
 			assert.NotContains(t, w.Body.String(), "connection reset")
 			assert.NotContains(t, w.Body.String(), "cannot scan")
 			assert.NotContains(t, w.Body.String(), "unexpected EOF")

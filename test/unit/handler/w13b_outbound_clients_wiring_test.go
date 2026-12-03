@@ -87,8 +87,8 @@ func w13bAssert503(t *testing.T, w *httptest.ResponseRecorder, path string, hidd
 	require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	assert.Equal(t, w10dProblemBase+"service-unavailable", body["type"])
-	assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["code"])
+	assert.Equal(t, wantProblemType("UPSTREAM_UNAVAILABLE"), body["type"])
+	assert.Equal(t, "UPSTREAM_UNAVAILABLE", body["errorCode"])
 	assert.Equal(t, "an upstream dependency is temporarily unavailable", body["detail"])
 	assert.EqualValues(t, http.StatusServiceUnavailable, body["status"])
 	assert.Equal(t, path, body["instance"])
@@ -159,7 +159,7 @@ func TestPublishVersion_MembershipAnswerThatIsNoVerdict_Is503AfterOneCall(t *tes
 		{name: "400", status: http.StatusBadRequest},
 		{name: "403", status: http.StatusForbidden},
 		{name: "404", status: http.StatusNotFound},
-		{name: "200 with only a reason", status: http.StatusOK, body: `{"reason":"zzq_reason"}`},
+		{name: "200 with only a reason", status: http.StatusOK, body: `{"message":"zzq_reason"}`},
 		{name: "200 with a null flag", status: http.StatusOK, body: `{"eligible":null}`},
 		{name: "200 with an empty object", status: http.StatusOK, body: `{}`},
 	}

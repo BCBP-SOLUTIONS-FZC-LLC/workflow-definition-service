@@ -60,7 +60,7 @@ func TestExportBPMN_DatabaseUnavailable_Returns503(t *testing.T) {
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 			assert.Equal(t, "an upstream dependency is temporarily unavailable", prob["detail"])
 			assert.Empty(t, w.Header().Get("Content-Disposition"), "no attachment on a failed export")
 			assert.NotContains(t, w.Body.String(), "<definitions/>")

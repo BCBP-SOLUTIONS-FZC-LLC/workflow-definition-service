@@ -3,14 +3,14 @@
 # Valkey from the compose file, the three stubs under cmd/stub (membership, catalog, execution) and the
 # Definition Service. The checks write data, so use a throwaway database (the compose one is).
 #
-#   scripts/blackbox-stack.sh up     build and start everything, wait until it answers
-#   scripts/blackbox-stack.sh down   stop everything
+#   .github/scripts/blackbox-stack.sh up     build and start everything, wait until it answers
+#   .github/scripts/blackbox-stack.sh down   stop everything
 #
 # Ports (the .env.example defaults): 8080 API, 9091 metrics, 8081 membership stub, 8083 execution
 # stub, 8084 catalog stub. Logs and binaries go to .coverage/blackbox.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$root/.coverage/blackbox"
 pids="$work/pids"
 

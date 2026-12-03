@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	w12aProblemBase    = "https://api.workflow.platform/errors/"
 	w12aCreatePath     = "/api/v1/workflows"
 	w12aValidatePath   = "/api/v1/workflows/validate"
 	w12aNSBPMN         = "http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -122,13 +121,13 @@ func w12aPublish(t *testing.T, rig *w12aRig, bpmnXML string) *httptest.ResponseR
 	return do(rig.router, adminReq(http.MethodPost, w12aPublishPath(), nil))
 }
 
-func w12aProblem(t *testing.T, w *httptest.ResponseRecorder, status int, typeSuffix, code, instance string) map[string]any {
+func w12aProblem(t *testing.T, w *httptest.ResponseRecorder, status int, _, code, instance string) map[string]any {
 	t.Helper()
 	require.Equal(t, status, w.Code, w.Body.String())
 	assert.Equal(t, "application/problem+json", strings.Split(w.Header().Get("Content-Type"), ";")[0])
 	prob := decodeProblem(t, w)
-	assert.Equal(t, w12aProblemBase+typeSuffix, prob["type"])
-	assert.Equal(t, code, prob["code"])
+	assert.Equal(t, wantProblemType(code), prob["type"])
+	assert.Equal(t, code, prob["errorCode"])
 	assert.EqualValues(t, status, prob["status"])
 	assert.Equal(t, instance, prob["instance"])
 	return prob
@@ -136,7 +135,7 @@ func w12aProblem(t *testing.T, w *httptest.ResponseRecorder, status int, typeSuf
 
 func w12aInvalidParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, p := range raw {
@@ -214,9 +213,9 @@ func TestW12aCreateWorkflow_CallNamingItsModuleBadly_Returns422OnTheCallWithoutA
 			assert.Equal(t, "BPMN semantic or structural validation failed.", prob["detail"])
 			params := w12aInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, "CA_1", params[0]["name"])
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-			assert.Contains(t, params[0]["reason"], tc.wantReason)
+			assert.Equal(t, "CA_1", params[0]["field"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
+			assert.Contains(t, params[0]["message"], tc.wantReason)
 		})
 	}
 }
@@ -253,9 +252,9 @@ func TestW12aPublishVersion_DraftCallNamingItsModuleBadly_Returns422OnTheCallAnd
 			prob := w12aProblem(t, w, http.StatusUnprocessableEntity, "validation-failed", "BPMN_VALIDATION_FAILED", w12aPublishPath())
 			params := w12aInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, "CA_1", params[0]["name"])
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-			assert.Contains(t, params[0]["reason"], tc.wantReason)
+			assert.Equal(t, "CA_1", params[0]["field"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
+			assert.Contains(t, params[0]["message"], tc.wantReason)
 		})
 	}
 }
@@ -304,7 +303,7 @@ func TestW12aPublishVersion_DraftWithUnparsableXML_Returns400InvalidBPMNXML(t *t
 
 			prob := w12aProblem(t, w, http.StatusBadRequest, "bad-request", "INVALID_BPMN_XML", w12aPublishPath())
 			assert.Equal(t, w12aUnparsableText, prob["detail"])
-			assert.NotContains(t, prob, "invalid_params")
+			assert.NotContains(t, prob, "validationErrors")
 		})
 	}
 }
@@ -424,9 +423,9 @@ func TestW12aCreateWorkflow_NamespaceNotDeclared_Returns422MissingNamespaceAndSt
 			assert.Equal(t, "BPMN semantic or structural validation failed.", prob["detail"])
 			params := w12aInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, "MISSING_NAMESPACE", params[0]["code"])
-			assert.Equal(t, "", params[0]["name"])
-			reason, _ := params[0]["reason"].(string)
+			assert.Equal(t, "MISSING_NAMESPACE", findingsOf(t, prob)[0]["code"])
+			assert.Equal(t, "", params[0]["field"])
+			reason, _ := params[0]["message"].(string)
 			assert.Contains(t, reason, tc.wantNamed)
 			assert.NotContains(t, reason, tc.wantAbsent)
 		})

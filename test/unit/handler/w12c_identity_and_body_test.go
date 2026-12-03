@@ -20,10 +20,10 @@ import (
 )
 
 const (
-	w12cTypeUnauthorized = "https://api.workflow.platform/errors/unauthorized"
-	w12cTypeInternal     = "https://api.workflow.platform/errors/internal-error"
-	w12cTypeBadRequest   = "https://api.workflow.platform/errors/bad-request"
-	w12cTypeTooLarge     = "https://api.workflow.platform/errors/payload-too-large"
+	w12cTypeUnauthorized = "https://errors.company.com/platform/unauthorized"
+	w12cTypeInternal     = "https://errors.company.com/platform/internal-error"
+	w12cTypeBadRequest   = "https://errors.company.com/platform/bad-request"
+	w12cTypeTooLarge     = "https://errors.company.com/platform/payload-too-large"
 )
 
 func w12cAssertProblem(t *testing.T, w *httptest.ResponseRecorder, status int, wantType, wantCode, wantDetail, wantInstance string) {
@@ -33,8 +33,8 @@ func w12cAssertProblem(t *testing.T, w *httptest.ResponseRecorder, status int, w
 	prob := decodeProblem(t, w)
 	assert.Equal(t, wantType, prob["type"])
 	assert.Equal(t, float64(status), prob["status"])
-	assert.Equal(t, wantCode, prob["code"])
-	assert.Equal(t, wantDetail, prob["detail"])
+	assert.Equal(t, wantCode, prob["errorCode"])
+	assert.Equal(t, wantDetail, detailOf(prob))
 	assert.Equal(t, wantInstance, prob["instance"])
 }
 
@@ -71,7 +71,7 @@ func TestIdentityMiddleware_RefusalTypeUriFollowsTheStatus(t *testing.T) {
 			},
 			tenant: testTenantID.String(), user: testUserID.String(),
 			wantStatus: http.StatusInternalServerError, wantType: w12cTypeInternal,
-			wantCode: "INTERNAL_ERROR", wantDetail: "missing request context",
+			wantCode: "INTERNAL_ERROR", wantDetail: "",
 		},
 		{
 			name: "tenant that is not a UUID is unauthorized",
@@ -115,7 +115,7 @@ func TestIdentityMiddleware_RefusalTypeUriFollowsTheStatus(t *testing.T) {
 
 			w := do(r, httpReq)
 
-			w12cAssertProblem(t, w, tc.wantStatus, tc.wantType, tc.wantCode, tc.wantDetail, "/test")
+			w12cAssertProblem(t, w, tc.wantStatus, wantProblemType(tc.wantCode), tc.wantCode, tc.wantDetail, "/test")
 			assert.False(t, reached, "a refused request must not reach the handler")
 		})
 	}
@@ -205,8 +205,8 @@ func TestPublishVersion_BodyOverTenMegabytes_Returns413PayloadTooLargeProblem(t 
 
 	w := do(r, httpReq)
 
-	w12cAssertProblem(t, w, http.StatusRequestEntityTooLarge, w12cTypeTooLarge, "PAYLOAD_TOO_LARGE",
-		"request body exceeds the 10 MB limit", path)
+	w12cAssertProblem(t, w, http.StatusRequestEntityTooLarge, wantProblemType("PAYLOAD_TOO_LARGE"), "PAYLOAD_TOO_LARGE",
+		"The request body is too large.", path)
 	assert.Zero(t, published, "an oversized body never reaches the service")
 }
 
@@ -243,7 +243,7 @@ func TestCreateWorkflow_IdentityHeaderNotAUUID_Returns401UnauthorizedProblem(t *
 
 			w := do(r, httpReq)
 
-			w12cAssertProblem(t, w, http.StatusUnauthorized, w12cTypeUnauthorized, "UNAUTHORIZED", tc.wantDetail, "/api/v1/workflows")
+			w12cAssertProblem(t, w, http.StatusUnauthorized, wantProblemType("UNAUTHORIZED"), "UNAUTHORIZED", tc.wantDetail, "/api/v1/workflows")
 			assert.Zero(t, created, "a refused identity never reaches the service")
 		})
 	}
@@ -272,7 +272,7 @@ func TestCreateWorkflow_EmptyBodyWithJSONContentTypeCheck_Returns400NotValidJSON
 
 	w := do(r, httpReq)
 
-	w12cAssertProblem(t, w, http.StatusBadRequest, w12cTypeBadRequest, "BAD_REQUEST", "request body is not valid JSON", "/api/v1/workflows")
-	assert.NotContains(t, decodeProblem(t, w), "invalid_params")
+	w12cAssertProblem(t, w, http.StatusBadRequest, wantProblemType("VALIDATION_FAILED"), "VALIDATION_FAILED", "The request body is empty.", "/api/v1/workflows")
+	assert.NotContains(t, decodeProblem(t, w), "validationErrors")
 	assert.Zero(t, created, "an empty body never reaches the service")
 }

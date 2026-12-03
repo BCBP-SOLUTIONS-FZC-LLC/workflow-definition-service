@@ -34,28 +34,28 @@ func TestValidateBPMN_UnreadableBody_Returns400(t *testing.T) {
 		{
 			name:       "invalid JSON",
 			body:       `{"bpmn_xml": `,
-			wantDetail: "request body is not valid JSON",
+			wantDetail: "The request body is not valid JSON.",
 		},
 		{
 			name:       "empty body",
 			body:       ``,
-			wantDetail: "request body is not valid JSON",
+			wantDetail: "The request body is empty.",
 		},
 		{
 			name:       "whitespace-only body",
 			body:       " \n\t ",
-			wantDetail: "request body is not valid JSON",
+			wantDetail: "The request body is empty.",
 		},
 		{
 			name:       "trailing data after the JSON value",
 			body:       `{"bpmn_xml":"<definitions/>"} {"bpmn_xml":"<other/>"}`,
-			wantDetail: "request body is not valid JSON",
+			wantDetail: "The request body has data after the JSON value.",
 		},
 		{
 			name:       "bpmn_xml of the wrong JSON type",
 			body:       `{"bpmn_xml": 42}`,
-			wantDetail: "request body has a field of the wrong type",
-			wantParams: []map[string]any{{"name": "bpmn_xml", "reason": "has the wrong type"}},
+			wantDetail: "",
+			wantParams: []map[string]any{{"field": "bpmn_xml", "message": "must be a string"}},
 		},
 	}
 	for _, tc := range cases {
@@ -73,12 +73,12 @@ func TestValidateBPMN_UnreadableBody_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			if tc.wantParams == nil {
-				assert.Empty(t, prob["invalid_params"])
+				assert.Empty(t, prob["validationErrors"])
 			} else {
-				assert.Equal(t, toAnySlice(tc.wantParams), prob["invalid_params"])
+				assert.Equal(t, toAnySlice(tc.wantParams), prob["validationErrors"])
 			}
 			assert.False(t, called, "an unreadable body never reaches the validation service")
 		})

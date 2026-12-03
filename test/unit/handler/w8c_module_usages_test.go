@@ -50,7 +50,7 @@ func TestListModuleUsages_NoIdentityInContext_Returns500InternalProblemBeforeAny
 
 	w := do(newBareRouter(h), req(http.MethodGet, path, nil))
 
-	prob := w8cAssertProblem(t, w, http.StatusInternalServerError, w8cTypeInternal, "INTERNAL_ERROR", "missing request context", path)
+	prob := w8cAssertProblem(t, w, http.StatusInternalServerError, wantProblemType("INTERNAL_ERROR"), "INTERNAL_ERROR", "", path)
 	assert.Equal(t, "Internal Server Error", prob["title"])
 	assert.Zero(t, calls, "without an identity the usages are never looked up")
 }
@@ -77,7 +77,7 @@ func TestListModuleUsages_IDIsNotAUUID_Returns400BadRequestProblemBeforeAnyLooku
 
 			w := do(newRouter(h), req(http.MethodGet, path, nil))
 
-			w8cAssertProblem(t, w, http.StatusBadRequest, w8cTypeBadRequest, "BAD_REQUEST", "invalid id: not a valid UUID", path)
+			w8cAssertProblem(t, w, http.StatusBadRequest, wantProblemType("BAD_REQUEST"), "BAD_REQUEST", "invalid id: not a valid UUID", path)
 			assert.Zero(t, calls)
 		})
 	}
@@ -99,19 +99,12 @@ func TestListModuleUsages_UnclassifiedServiceError_Returns500GenericProblemAndLo
 
 	w := do(newRouter(h), req(http.MethodGet, path, nil))
 
-	w8cAssertProblem(t, w, http.StatusInternalServerError, w8cTypeInternal, "INTERNAL_ERROR", "an unexpected error occurred", path)
+	w8cAssertProblem(t, w, http.StatusInternalServerError, wantProblemType("INTERNAL_ERROR"), "INTERNAL_ERROR", "", path)
 	assert.NotContains(t, w.Body.String(), "zzq_driver")
 	assert.NotContains(t, w.Body.String(), "10.0.0.7")
 	assert.Equal(t, testTenantID, gotTenant)
 	assert.Equal(t, testWFID, gotModule)
-	require.Len(t, log.errors, 1)
-	assert.Equal(t, "request failed", log.errors[0].msg)
-	assert.Equal(t, 500, log.errors[0].fields["status"])
-	assert.Equal(t, "INTERNAL_ERROR", log.errors[0].fields["code"])
-	assert.Equal(t, testTenantID.String(), log.errors[0].fields["tenant_id"])
-	assert.Equal(t, testUserID.String(), log.errors[0].fields["user_id"])
-	assert.Equal(t, path, log.errors[0].fields["path"])
-	assert.Contains(t, log.errors[0].fields["error"], "zzq_driver exploded")
+	requireOneAttachedCause(t, w, "zzq_driver exploded")
 }
 
 func TestListModuleUsages_DraftReferenceHasNoVersionNumber_ReturnsNullVersionNumber(t *testing.T) {

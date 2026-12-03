@@ -21,7 +21,7 @@ func (e *unknownFieldsError) Error() string {
 	return "request body has fields this endpoint does not define: " + strings.Join(e.names, ", ")
 }
 
-func checkKnownFields(body []byte, obj any) error {
+func checkFieldCase(body []byte, obj any) error {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	var doc any
@@ -74,11 +74,22 @@ func collectObject(obj map[string]any, t reflect.Type, path string, names *[]str
 	for key, item := range obj {
 		field, ok := fields[key]
 		if !ok {
-			*names = append(*names, truncateFieldName(joinPath(path, key)))
+			if caseVariant(fields, key) {
+				*names = append(*names, truncateFieldName(joinPath(path, key)))
+			}
 			continue
 		}
 		collectUnknown(item, field, joinPath(path, key), names)
 	}
+}
+
+func caseVariant(fields map[string]reflect.Type, key string) bool {
+	for name := range fields {
+		if strings.EqualFold(name, key) {
+			return true
+		}
+	}
+	return false
 }
 
 func jsonFields(t reflect.Type) map[string]reflect.Type {

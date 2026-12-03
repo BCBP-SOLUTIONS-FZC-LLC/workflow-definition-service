@@ -141,11 +141,11 @@ func TestListVersions_PagingBoundaries_AcceptedAtTheEdgeAndRefusedBeyondIt(t *te
 			require.Equal(t, http.StatusBadRequest, code, string(body))
 			assert.Nil(t, call, "a refused query must not reach the service")
 			var prob struct {
-				Code          string `json:"code"`
+				Code          string `json:"errorCode"`
 				InvalidParams []struct {
-					Name   string `json:"name"`
-					Reason string `json:"reason"`
-				} `json:"invalid_params"`
+					Name   string `json:"field"`
+					Reason string `json:"message"`
+				} `json:"validationErrors"`
 			}
 			require.NoError(t, json.Unmarshal(body, &prob))
 			assert.Equal(t, "INVALID_INPUT", prob.Code)
@@ -164,11 +164,11 @@ func TestListVersions_BothPagingParametersBad_ReportsPageThenLimit(t *testing.T)
 	require.Equal(t, http.StatusBadRequest, code, string(body))
 	assert.Nil(t, call)
 	var prob struct {
-		Code          string `json:"code"`
+		Code          string `json:"errorCode"`
 		InvalidParams []struct {
-			Name   string `json:"name"`
-			Reason string `json:"reason"`
-		} `json:"invalid_params"`
+			Name   string `json:"field"`
+			Reason string `json:"message"`
+		} `json:"validationErrors"`
 	}
 	require.NoError(t, json.Unmarshal(body, &prob))
 	assert.Equal(t, "INVALID_INPUT", prob.Code)

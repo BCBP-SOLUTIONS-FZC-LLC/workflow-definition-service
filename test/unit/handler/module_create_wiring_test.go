@@ -81,7 +81,7 @@ func createModuleWiringCalls(callIDs ...string) []domain.ModuleCall {
 
 func createModuleWiringInvalidParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, p := range raw {
@@ -102,7 +102,7 @@ func TestCreateModule_FieldLength_Boundaries(t *testing.T) {
 			name:       "name one over the limit",
 			moduleName: strings.Repeat("n", 256),
 			wantParams: []map[string]any{
-				{"name": "name", "reason": "must not exceed 255 characters"},
+				{"field": "name", "message": "must not exceed 255 characters"},
 			},
 		},
 		{
@@ -110,7 +110,7 @@ func TestCreateModule_FieldLength_Boundaries(t *testing.T) {
 			moduleName:  "Review",
 			description: strings.Repeat("d", 2001),
 			wantParams: []map[string]any{
-				{"name": "description", "reason": "must not exceed 2000 characters"},
+				{"field": "description", "message": "must not exceed 2000 characters"},
 			},
 		},
 		{
@@ -118,8 +118,8 @@ func TestCreateModule_FieldLength_Boundaries(t *testing.T) {
 			moduleName:  strings.Repeat("n", 256),
 			description: strings.Repeat("d", 2001),
 			wantParams: []map[string]any{
-				{"name": "name", "reason": "must not exceed 255 characters"},
-				{"name": "description", "reason": "must not exceed 2000 characters"},
+				{"field": "name", "message": "must not exceed 255 characters"},
+				{"field": "description", "message": "must not exceed 2000 characters"},
 			},
 		},
 		{
@@ -155,13 +155,13 @@ func TestCreateModule_FieldLength_Boundaries(t *testing.T) {
 			}
 			require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			assert.Equal(t, "request fields exceed maximum length", prob["detail"])
 			params := createModuleWiringInvalidParams(t, prob)
 			require.Len(t, params, len(tc.wantParams))
 			for i, want := range tc.wantParams {
-				assert.Equal(t, want["name"], params[i]["name"])
-				assert.Equal(t, want["reason"], params[i]["reason"])
+				assert.Equal(t, want["field"], params[i]["field"])
+				assert.Equal(t, want["message"], params[i]["message"])
 			}
 			assert.Empty(t, got, "an over-long field is rejected before the service runs")
 		})
@@ -202,13 +202,14 @@ func TestCreateModule_GlobalCatalog_ProcessIDTaken_Returns409(t *testing.T) {
 	w.compiler.EXPECT().ModuleCalls(gomock.Any(), "<bpmn/>").Return(nil, nil, nil)
 	w.compiler.EXPECT().BundleModules("<bpmn/>", gomock.Any()).Return("<bundled/>", nil)
 	w.compiler.EXPECT().ValidateModule(gomock.Any(), "<bundled/>", "Process_Review", true).Return(nil, nil)
+	w.globalModules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 	w.globalModules.EXPECT().ProcessIDInUse(gomock.Any(), (*uuid.UUID)(nil), "Process_Review").Return(true, nil)
 
 	rec := do(w.router, platformOperatorReq(http.MethodPost, "/api/v1/modules", createModuleWiringBody("global")))
 
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	prob := decodeProblem(t, rec)
-	assert.Equal(t, "MODULE_PROCESS_ID_CONFLICT", prob["code"])
+	assert.Equal(t, "MODULE_PROCESS_ID_CONFLICT", prob["errorCode"])
 	assert.Equal(t, "module process id is already in use", prob["detail"])
 }
 
@@ -224,6 +225,7 @@ func TestCreateModule_ProcessIDTakenInTheOtherCatalog_IsNotAConflict(t *testing.
 			setup: func(t *testing.T, w *createModuleWiring, tenantID uuid.UUID) {
 				var created uuid.UUID
 				createModuleWiringPassthrough(w.tx)
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), &tenantID, "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
 					func(_ context.Context, m *domain.Module) error {
@@ -247,6 +249,7 @@ func TestCreateModule_ProcessIDTakenInTheOtherCatalog_IsNotAConflict(t *testing.
 			setup: func(t *testing.T, w *createModuleWiring, _ uuid.UUID) {
 				var created uuid.UUID
 				createModuleWiringPassthrough(w.globalTx)
+				w.globalModules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.globalModules.EXPECT().ProcessIDInUse(gomock.Any(), (*uuid.UUID)(nil), "Process_Review").Return(false, nil)
 				w.globalModules.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
 					func(_ context.Context, m *domain.Module) error {
@@ -319,7 +322,7 @@ func TestCreateModule_BundlingFailure_Returns500AndWritesNothing(t *testing.T) {
 
 			require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
 			prob := decodeProblem(t, rec)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
 			assert.NotContains(t, rec.Body.String(), leaked, "the internal error text is not sent to the caller")
 		})
 	}
@@ -334,12 +337,14 @@ func TestCreateModule_DatabaseUnreachable_Returns503(t *testing.T) {
 		{
 			name: "during the process id check",
 			setup: func(w *createModuleWiring) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "Process_Review").Return(false, unavailable)
 			},
 		},
 		{
 			name: "during the module insert",
 			setup: func(w *createModuleWiring) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(unavailable)
 			},
@@ -347,6 +352,7 @@ func TestCreateModule_DatabaseUnreachable_Returns503(t *testing.T) {
 		{
 			name: "during the version insert",
 			setup: func(w *createModuleWiring) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), gomock.Any(), "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 				w.versions.EXPECT().Create(gomock.Any(), gomock.Any()).Return(unavailable)
@@ -367,7 +373,7 @@ func TestCreateModule_DatabaseUnreachable_Returns503(t *testing.T) {
 
 			require.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
 			prob := decodeProblem(t, rec)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", prob["errorCode"])
 			assert.Equal(t, "an upstream dependency is temporarily unavailable", prob["detail"])
 		})
 	}
@@ -384,12 +390,12 @@ func TestCreateModule_UnresolvedCall_Returns422AndWritesNothing(t *testing.T) {
 
 		require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 		prob := decodeProblem(t, rec)
-		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 		params := createModuleWiringInvalidParams(t, prob)
 		require.Len(t, params, 1)
-		assert.Equal(t, "Call_Tenant", params[0]["name"])
-		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-		assert.Contains(t, params[0]["reason"], "Process_Missing")
+		assert.Equal(t, "Call_Tenant", params[0]["field"])
+		assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
+		assert.Contains(t, params[0]["message"], "Process_Missing")
 	})
 
 	t.Run("two calls of one missing module are reported once each with one lookup", func(t *testing.T) {
@@ -403,13 +409,13 @@ func TestCreateModule_UnresolvedCall_Returns422AndWritesNothing(t *testing.T) {
 
 		require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 		prob := decodeProblem(t, rec)
-		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+		assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 		params := createModuleWiringInvalidParams(t, prob)
 		require.Len(t, params, 2)
-		assert.Equal(t, "Call_A", params[0]["name"])
-		assert.Equal(t, "Call_B", params[1]["name"])
-		for _, p := range params {
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", p["code"])
+		assert.Equal(t, "Call_A", params[0]["field"])
+		assert.Equal(t, "Call_B", params[1]["field"])
+		for _, e := range findingsOf(t, prob) {
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", e["code"])
 		}
 	})
 }
@@ -426,9 +432,11 @@ func TestCreateModule_CallIssuesFromTheCompiler_Returns422WithThoseIssues(t *tes
 
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	prob := decodeProblem(t, rec)
-	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 	params := createModuleWiringInvalidParams(t, prob)
 	require.Len(t, params, 2)
-	assert.Equal(t, map[string]any{"name": "Call_1", "reason": "first call is malformed", "code": "CALL_ISSUE_ONE"}, params[0])
-	assert.Equal(t, map[string]any{"name": "Call_2", "reason": "second call is malformed", "code": "CALL_ISSUE_TWO"}, params[1])
+	assert.Equal(t, []map[string]any{
+		{"field": "Call_1", "code": "CALL_ISSUE_ONE", "message": "first call is malformed"},
+		{"field": "Call_2", "code": "CALL_ISSUE_TWO", "message": "second call is malformed"},
+	}, findingsOf(t, prob))
 }

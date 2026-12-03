@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/logger"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2/pkg/pgcommon"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/config"
 )
@@ -32,7 +33,11 @@ func realMain(args []string, stderr io.Writer) int {
 		if err != nil {
 			return fail(stderr, "logger error: %v", err)
 		}
-		if err := runMigrations(context.Background(), cfg.MigrationDSN(), log); err != nil {
+		dsn, err := pgcommon.MigrationDSNFromEnvStrict()
+		if err != nil {
+			return fail(stderr, "config error: %v", err)
+		}
+		if err := runMigrations(context.Background(), dsn, log); err != nil {
 			return fail(stderr, "migrate error: %v", err)
 		}
 		return 0

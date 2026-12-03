@@ -148,10 +148,10 @@ func TestGetWorkflow_StoredVersions_OutOfRangeLimitIsRejectedAs400(t *testing.T)
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			var prob struct {
-				Code          string `json:"code"`
+				Code          string `json:"errorCode"`
 				InvalidParams []struct {
-					Name string `json:"name"`
-				} `json:"invalid_params"`
+					Name string `json:"field"`
+				} `json:"validationErrors"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &prob))
 			assert.Equal(t, "INVALID_INPUT", prob.Code)

@@ -1,10 +1,12 @@
 package middleware
 
 import (
-	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/observability"
 )
@@ -25,8 +27,7 @@ func RequireSystemCaller() gin.HandlerFunc {
 		}
 		if reason != "" {
 			observability.IncCounterVec(observability.SystemCallerRejectedTotal, reason)
-			abortProblem(c, http.StatusUnauthorized, "https://api.workflow.platform/errors/unauthorized",
-				"Unauthorized", "UNAUTHORIZED", "missing or invalid internal caller identity")
+			gincommon.AbortWithProblem(c, problem.NewUnauthorizedError("missing or invalid internal caller identity"))
 			return
 		}
 		c.Next()

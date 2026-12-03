@@ -65,9 +65,9 @@ func TestGetVersionDiff_VersionNotFoundOrOfAnotherWorkflow_Returns404NotFoundPro
 
 			require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "NOT_FOUND", prob["code"])
+			assert.Equal(t, "NOT_FOUND", prob["errorCode"])
 			assert.Contains(t, prob["detail"], "resource not found")
-			assert.NotContains(t, w.Body.String(), "invalid_params", "a missing version is not a validation problem")
+			assert.NotContains(t, w.Body.String(), "validationErrors", "a missing version is not a validation problem")
 		})
 	}
 }

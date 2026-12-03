@@ -109,8 +109,8 @@ func TestGetStarter_ServiceError_MapsToProblem(t *testing.T) {
 
 			require.Equal(t, tc.wantStatus, w.Code)
 			body := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, body["code"])
-			assert.True(t, strings.HasSuffix(fmt.Sprint(body["type"]), "/errors/"+tc.wantType), "type=%v", body["type"])
+			assert.Equal(t, tc.wantCode, body["errorCode"])
+			assert.Equal(t, wantProblemType(tc.wantCode), body["type"])
 			assert.NotContains(t, fmt.Sprint(body["detail"]), "closed pool")
 			assert.NotContains(t, fmt.Sprint(body["detail"]), "syntax error")
 		})

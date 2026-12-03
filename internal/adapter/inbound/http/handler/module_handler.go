@@ -114,7 +114,7 @@ func parseScopeFilter(c *gin.Context, raw string) (*domain.CatalogScope, bool) {
 func (h *Handler) requireModuleScopeAccess(c *gin.Context, tenantID, moduleID uuid.UUID) bool {
 	m, _, err := h.modules.Get(c.Request.Context(), tenantID, moduleID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return false
 	}
 	return m.Scope != domain.ScopeGlobal || requirePlatformOperator(c)
@@ -142,7 +142,7 @@ func (h *Handler) ListModules(c *gin.Context) {
 
 	modules, total, err := h.modules.List(c.Request.Context(), tenantID, filter)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -193,7 +193,7 @@ func (h *Handler) CreateModule(c *gin.Context) {
 	})
 	if err != nil {
 		h.logForbiddenXML(c, err)
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -217,7 +217,7 @@ func (h *Handler) GetModule(c *gin.Context) {
 
 	m, active, err := h.modules.Get(c.Request.Context(), tenantID, moduleID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -264,7 +264,7 @@ func (h *Handler) ListModuleUsages(c *gin.Context) {
 	}
 	usages, err := h.modules.Usages(c.Request.Context(), tenantID, moduleID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	resp := make([]moduleUsageResp, 0, len(usages))
@@ -290,7 +290,7 @@ func (h *Handler) ListModuleVersions(c *gin.Context) {
 
 	versions, total, err := h.modules.ListVersions(c.Request.Context(), tenantID, moduleID, page, limit)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -324,7 +324,7 @@ func (h *Handler) GetModuleVersion(c *gin.Context) {
 
 	v, err := h.modules.GetVersion(c.Request.Context(), tenantID, moduleID, versionID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, toModuleVersionResp(v))
@@ -360,7 +360,7 @@ func (h *Handler) AddModuleVersion(c *gin.Context) {
 	})
 	if err != nil {
 		h.logForbiddenXML(c, err)
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -392,7 +392,7 @@ func (h *Handler) PublishModuleVersion(c *gin.Context) {
 
 	v, err := h.modules.Publish(c.Request.Context(), tenantID, userID, moduleID, versionID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 
@@ -420,7 +420,7 @@ func (h *Handler) ArchiveModule(c *gin.Context) {
 	}
 
 	if err := h.modules.Archive(c.Request.Context(), tenantID, userID, moduleID); err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 

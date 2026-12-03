@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -51,7 +50,7 @@ func TestInitDraft_RepositoryFailure_MapsToProblemStatus(t *testing.T) {
 		{
 			name: "draft insert unclassified", failAt: "insert", failure: unclassified,
 			wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR",
-			wantType: "internal-error", wantDetail: "an unexpected error occurred",
+			wantType: "internal-error", wantDetail: "",
 		},
 	}
 
@@ -85,9 +84,9 @@ func TestInitDraft_RepositoryFailure_MapsToProblemStatus(t *testing.T) {
 
 			require.Equal(t, tc.wantStatus, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
-			assert.True(t, strings.HasSuffix(prob["type"].(string), "/"+tc.wantType), "type = %v", prob["type"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
+			assert.Equal(t, wantProblemType(tc.wantCode), prob["type"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			assert.NotContains(t, w.Body.String(), "disk full")
 			assert.NotContains(t, w.Body.String(), "connection refused")
 		})

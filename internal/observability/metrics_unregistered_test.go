@@ -29,6 +29,18 @@ func withPurgeCollectorUnset(t *testing.T) *prometheus.CounterVec {
 	return registered
 }
 
+func TestObserveDependency_BeforeRegister_IsANoop(t *testing.T) {
+	initIdentity(t)
+	registered := observability.DependencyRequestSeconds
+	require.NotNil(t, registered)
+	observability.DependencyRequestSeconds = nil
+	t.Cleanup(func() { observability.DependencyRequestSeconds = registered })
+
+	require.NotPanics(t, func() { observability.ObserveDependency("zzq_dependency", "zzq_operation", nil, 0) })
+
+	require.Nil(t, observability.DependencyRequestSeconds, "the call must not create a collector")
+}
+
 func TestAddTenantPurgeRows_BeforeRegister_IsANoop(t *testing.T) {
 	withPurgeCollectorUnset(t)
 

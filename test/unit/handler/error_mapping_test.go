@@ -19,7 +19,7 @@ func problemCode(t *testing.T, body []byte) string {
 	if err := json.Unmarshal(body, &prob); err != nil {
 		t.Fatalf("response is not JSON: %v (%s)", err, body)
 	}
-	code, _ := prob["code"].(string)
+	code, _ := prob["errorCode"].(string)
 	return code
 }
 

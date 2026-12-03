@@ -101,7 +101,7 @@ func (h *Handler) WriteConnectorCredential(c *gin.Context) {
 
 	secretPath, err := h.connectors.WriteCredential(c.Request.Context(), tenantID, userID, req.ConnectorType, req.FieldName, req.Value)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"secret_path": secretPath})
@@ -120,7 +120,7 @@ func (h *Handler) RevokeConnectorCredential(c *gin.Context) {
 	fieldName := c.Param("field_name")
 
 	if err := h.connectors.RevokeCredential(c.Request.Context(), tenantID, userID, connectorType, fieldName); err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)

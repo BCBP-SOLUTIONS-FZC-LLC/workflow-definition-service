@@ -1,4 +1,4 @@
-# <kind> <repo path> <design path>; see scripts/design-sync-check.sh
+# <kind> <repo path> <design path>; see .github/scripts/design-sync-check.sh
 lld docs/lld/definition_service.md LLD/definition_service.md
 raw api/asyncapi.yaml LLD/definition_asyncapi.yaml
 raw api/internal-openapi.yaml LLD/definition_internal_openapi.yaml

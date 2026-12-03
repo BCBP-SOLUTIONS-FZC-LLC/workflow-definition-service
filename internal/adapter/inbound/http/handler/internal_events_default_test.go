@@ -29,7 +29,7 @@ func TestDispatchEvent_ATypeWithNoCase_IsAnErrorAndNotASilent200(t *testing.T) {
 	h.dispatchEvent(c, events.Envelope[json.RawMessage]{Type: "ListedButNotWired"})
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), `"code":"INTERNAL_ERROR"`)
+	assert.Contains(t, w.Body.String(), `"errorCode":"INTERNAL_ERROR"`)
 	require.Equal(t, 1, log.errors)
 	assert.Equal(t, "ListedButNotWired", log.lastFields["event_type"])
 }

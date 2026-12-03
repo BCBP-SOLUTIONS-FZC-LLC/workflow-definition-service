@@ -86,9 +86,9 @@ func TestGetStarter_NoRowForAWellFormedId_Is404NotFoundProblem(t *testing.T) {
 			code, body := sgDGetStarter(t, pool, tenantID, tc.id)
 
 			require.Equal(t, http.StatusNotFound, code, body)
-			assert.Equal(t, "https://api.workflow.platform/errors/not-found", body["type"])
-			assert.Equal(t, "NOT_FOUND", body["code"])
-			assert.Equal(t, "Resource Not Found", body["title"])
+			assert.Equal(t, "https://errors.company.com/platform/not-found", body["type"])
+			assert.Equal(t, "NOT_FOUND", body["errorCode"])
+			assert.Equal(t, "Not Found", body["title"])
 			assert.Contains(t, body["detail"], "resource not found")
 			assert.Equal(t, "/api/v1/starters/"+tc.id, body["instance"])
 			assert.Equal(t, float64(http.StatusNotFound), body["status"])

@@ -95,7 +95,7 @@ func TestGetModuleContract_VersionIDNotAUUID_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 			assert.Equal(t, "invalid version_id: not a valid UUID", prob["detail"])
 			assert.False(t, called, "a malformed version id must not reach the service")
 		})
@@ -104,7 +104,7 @@ func TestGetModuleContract_VersionIDNotAUUID_Returns400(t *testing.T) {
 
 func TestGetModuleContract_FailureBehindTheVersionRead_ReturnsTheMappedProblem(t *testing.T) {
 	const (
-		internalDetail    = "an unexpected error occurred"
+		internalDetail    = ""
 		unavailableDetail = "an upstream dependency is temporarily unavailable"
 	)
 	calledOther := []domain.ModuleCall{{CallID: "Call_Other", ProcessID: "Process_Other"}}
@@ -182,8 +182,8 @@ func TestGetModuleContract_FailureBehindTheVersionRead_ReturnsTheMappedProblem(t
 
 			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
 			prob := decodeProblem(t, rec)
-			assert.Equal(t, tc.wantCode, prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			if tc.wantStatus == http.StatusServiceUnavailable {
 				assert.NotContains(t, rec.Body.String(), "connection refused", "the cause must not reach the client")
 			}
@@ -206,12 +206,15 @@ func TestGetModuleContract_CalledModuleCallsBackWithoutAPinnedVersion_Returns422
 
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	prob := decodeProblem(t, rec)
-	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
-	params, ok := prob["invalid_params"].([]any)
+	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
+	params, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	require.Len(t, params, 1)
 	param := params[0].(map[string]any)
-	assert.Equal(t, "CALLED_ELEMENT_CYCLE", param["code"])
-	assert.Equal(t, "Ping_CallPong", param["name"])
-	assert.Contains(t, param["reason"], `"Process_Pong"`)
+	bpmnErrs := findingsOf(t, prob)
+	require.Len(t, bpmnErrs, 1)
+	assert.Equal(t, "CALLED_ELEMENT_CYCLE", bpmnErrs[0]["code"])
+	assert.Equal(t, "Ping_CallPong", bpmnErrs[0]["field"])
+	assert.Equal(t, "Ping_CallPong", param["field"])
+	assert.Contains(t, param["message"], `"Process_Pong"`)
 }

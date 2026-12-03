@@ -1,8 +1,9 @@
 name: Validate Quality
 
 # Reusable workflow — called by ci.yml and release.yml. Static/quality checks
-# only (the chart render, breaking-change gate, contract copy check,
-# then fmt, tidy, vet, lint, metrics-lint, vuln, Dockerfile pin). Requires a sibling
+# only, in one quality job: fmt, tidy, vet, lint, platform guards, metrics-lint,
+# the chart render, alert rule tests, the breaking-change report, the contract
+# copy check, vuln and the Dockerfile pin. Requires a sibling
 # `generate` job to run first in the caller workflow and upload a `generated`
 # artifact (sqlc/mocks), which this workflow downloads rather than
 # regenerating. See validate-test.yml for the test/coverage/arch-lint
@@ -31,55 +32,17 @@ env:
   GONOSUMDB: github.com/BCBP-SOLUTIONS-FZC-LLC/*
 
 jobs:
-  contracts:
-    name: contracts
+  quality:
+    name: quality
     if: ${{ !inputs.skip }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref || github.ref }}
           persist-credentials: false
           fetch-depth: 0
-          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
-
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Helm chart renders for production
-        run: make helm-check
-
-      - name: Alert rule tests
-        run: make alerts-test
-
-      # The internal spec must not break its callers (definition LLD §3.4).
-      - name: Breaking-change gate
-        env:
-          CONTRACT_BASE_REF: origin/main
-        run: |
-          GOBIN="$PWD/.tools" go install github.com/oasdiff/oasdiff@v1.32.1
-          make contract-breaking
-
-      # The copy of the Execution Service's spec must match its source: the same-named branch if it has one, otherwise main.
-      - name: Contract copy check
-        env:
-          GH_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
-          HEAD_REF: ${{ github.head_ref || github.ref_name }}
-        run: make contract-check
-
-  quality:
-    name: quality
-    if: ${{ !inputs.skip }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-          persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
       - uses: actions/setup-go@v6
@@ -121,8 +84,32 @@ jobs:
           version: v2.12.2
           args: --timeout=5m --build-tags=integration
 
+      - name: Platform library guards (database, events, outbox)
+        run: make platform-guards
+
       - name: Observability standard lint
         run: make metrics-lint
+
+      - name: Helm chart renders for production
+        run: make helm-check
+
+      - name: Alert rule tests
+        run: make alerts-test
+
+      # Reports the breaking changes against main as warnings; it never fails on one.
+      - name: Contract breaking-change report
+        env:
+          CONTRACT_BASE_REF: origin/main
+        run: |
+          GOBIN="$PWD/.tools" go install github.com/oasdiff/oasdiff@v1.32.1
+          make contract-breaking
+
+      # The copy of the Execution Service's spec must match its source: the same-named branch if it has one, otherwise main.
+      - name: Contract copy check
+        env:
+          GH_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        run: make contract-check
 
       - name: Vulnerability check
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./internal/... ./cmd/...

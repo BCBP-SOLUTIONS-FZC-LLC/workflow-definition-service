@@ -40,7 +40,7 @@ func TestRevokeConnectorCredential_MissingIdentityContext_Returns500(t *testing.
 			w := do(newBareRouter(h), r)
 
 			require.Equal(t, http.StatusInternalServerError, w.Code)
-			assert.Equal(t, "INTERNAL_ERROR", decodeProblem(t, w)["code"])
+			assert.Equal(t, "INTERNAL_ERROR", decodeProblem(t, w)["errorCode"])
 			assert.False(t, called, "the credential must not be revoked without an identity")
 		})
 	}
@@ -118,7 +118,7 @@ func TestRevokeConnectorCredential_SecretsStoreFailure_MapsToProblem(t *testing.
 			w := do(newRouter(h), adminReq(http.MethodDelete, revokeCredentialPath, nil))
 
 			require.Equal(t, tc.wantStatus, w.Code)
-			assert.Equal(t, tc.wantCode, decodeProblem(t, w)["code"])
+			assert.Equal(t, tc.wantCode, decodeProblem(t, w)["errorCode"])
 		})
 	}
 }

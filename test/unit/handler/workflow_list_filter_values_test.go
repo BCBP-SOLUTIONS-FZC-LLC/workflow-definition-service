@@ -15,12 +15,12 @@ import (
 )
 
 type listFilterAnswer struct {
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	Detail        string `json:"detail"`
 	InvalidParams []struct {
-		Name   string `json:"name"`
-		Reason string `json:"reason"`
-	} `json:"invalid_params"`
+		Name   string `json:"field"`
+		Reason string `json:"message"`
+	} `json:"validationErrors"`
 }
 
 func TestListWorkflows_AFilterValueOutsideTheAcceptedSet_IsRefusedNamingTheParameter(t *testing.T) {

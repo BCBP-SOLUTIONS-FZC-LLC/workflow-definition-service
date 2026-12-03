@@ -31,7 +31,7 @@ POST {{host}}/api/v1/starters/from-workflow-version/{{wf_v1}}
 {"name":"hurl starter from workflow {{run}}"}
 HTTP 409
 [Asserts]
-jsonpath "$.code" == "INVALID_VERSION_STATUS"
+jsonpath "$.errorCode" == "INVALID_VERSION_STATUS"
 
 POST {{host}}/api/v1/workflows/{{wf_id}}/versions/{{wf_v1}}/publish
 HTTP 200
@@ -51,4 +51,4 @@ HTTP 200
 GET {{host}}/api/v1/starters/{{starter_id}}
 HTTP 404
 [Asserts]
-jsonpath "$.code" == "NOT_FOUND"
+jsonpath "$.errorCode" == "NOT_FOUND"

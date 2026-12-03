@@ -89,7 +89,7 @@ env:
 
 envFromSecret:
   - DATABASE_URL
-  - MIGRATION_DATABASE_URL   # direct-Postgres DSN; required whenever DATABASE_URL points at PgBouncer
+  - MIGRATION_DATABASE_URL   # direct-Postgres DSN for the migrate job; always required, never the PgBouncer address
   - SYSTEM_DATABASE_URL      # BYPASSRLS DSN for scope=global module/template writes
   - VALKEY_PASSWORD
   - OPENBAO_TOKEN            # token for the tenant connector credential store — required when APP_ENV != dev

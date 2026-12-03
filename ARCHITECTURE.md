@@ -18,7 +18,7 @@ flowchart LR
     DEF["workflow-definition-service\n(this repo)\nHTTP :8080"]
     EXEC["workflow-execution-service\nHTTP :8080"]
     DB[("PostgreSQL 18\nworkflow_definition")]
-    CACHE[("Valkey 8\nidempotency · cache")]
+    CACHE[("Valkey 9\nidempotency · cache")]
     CONSUMER["shared workflow-events\nconsumer (membership-workflow-q)"]
     IAM["iam-service\norg membership API"]
 
@@ -620,22 +620,23 @@ Domain sentinels defined in `internal/core/domain/errors.go`, mapped to HTTP res
 | `ErrStructuralDivergence` | 409 | `STRUCTURAL_DIVERGENCE` | Breaking schema change vs active version; use `force_publish_structural` to override |
 | `ErrIdempotencyKeyReplay` | 409 | `IDEMPOTENCY_KEY_REPLAY` | Duplicate Idempotency-Key with different payload |
 | `ErrAssigneeIneligible` | 422 | `ASSIGNEE_INELIGIBLE` | Assignee left required department role |
-| `*ValidationFailedError` | 422 | `BPMN_VALIDATION_FAILED` | Structural/semantic BPMN errors; `invalid_params` carries per-node details |
+| `*ValidationFailedError` | 422 | `BPMN_VALIDATION_FAILED` | Structural/semantic BPMN errors; `validationErrors` names each element with its BPMN error code in `code` |
 | `ErrUpstreamUnavailable` | 503 | `UPSTREAM_UNAVAILABLE` | A dependency is unavailable (database, Valkey, OpenBao, Execution Service, Org & Membership, plan catalog, Entitlements), or a call was cut short by the 30-second request deadline |
 | any other | 500 | `INTERNAL_ERROR` | |
 
-All error responses follow RFC 9457 (`application/problem+json`). The service writes the shape below. The shared HTTP library writes a recovered panic (500), its own identity refusals (401) and the event ingest's deadline answer (503 `REQUEST_TIMEOUT`) with `errorCode`, `traceId`, `tenantId` and `timestamp` in place of `code`, `trace_id` and `request_id`. A planned release moves the service's own problems to the library's member names, together with the Execution Service (LLD Appendix E).
+Every error is platform-gincommon's shared RFC 9457 problem (`application/problem+json`), written by `gincommon.AbortWithProblem` from `handler/errors.go`; the service has no error format of its own. A request body that cannot be bound is the library's `400 VALIDATION_FAILED`, an unrouted path `404 ROUTE_NOT_FOUND`, a wrong method `405 METHOD_NOT_ALLOWED`, and a recovered panic a `500` without detail.
 
 ```json
 {
-  "type": "https://api.workflow.platform/errors/conflict",
+  "type": "https://errors.company.com/definition/draft-already-exists",
   "title": "Draft Already Exists",
   "status": 409,
   "detail": "draft already exists",
-  "instance": "/api/v1/workflows/abc/versions/draft",
-  "code": "DRAFT_ALREADY_EXISTS",
-  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
-  "request_id": "7d1c5c0e-6a52-4a39-9f0a-2f6f0b0c1a11"
+  "instance": "/api/v1/workflows/abc/draft",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "errorCode": "DRAFT_ALREADY_EXISTS",
+  "tenantId": "11111111-1111-4111-8111-111111111111",
+  "timestamp": "2026-12-02T09:30:00Z"
 }
 ```
 

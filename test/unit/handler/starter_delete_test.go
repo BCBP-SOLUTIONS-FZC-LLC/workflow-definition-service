@@ -104,7 +104,7 @@ func TestDeleteStarter_LookupOrDeleteFails_ReturnsTheMappedProblem(t *testing.T)
 			getErr:      errors.New("secret driver detail"),
 			wantStatus:  http.StatusInternalServerError,
 			wantCode:    "INTERNAL_ERROR",
-			wantDetail:  "an unexpected error occurred",
+			wantDetail:  "",
 			wantGetCall: true,
 		},
 	}
@@ -120,10 +120,10 @@ func TestDeleteStarter_LookupOrDeleteFails_ReturnsTheMappedProblem(t *testing.T)
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
 			assert.EqualValues(t, tc.wantStatus, prob["status"])
 			if tc.wantDetail != "" {
-				assert.Equal(t, tc.wantDetail, prob["detail"])
+				assert.Equal(t, tc.wantDetail, detailOf(prob))
 			}
 			assert.Equal(t, tc.wantGetCall, len(calls.gotIDs) > 0, "lookup called")
 			assert.Equal(t, tc.wantDelCall, len(calls.deletedIDs) > 0, "delete called")
@@ -190,5 +190,5 @@ func TestDeleteStarter_SecondDelete_ReturnsNotFound(t *testing.T) {
 	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
 	assert.Equal(t, testWFID.String(), decodeProblem(t, first)["starter_id"])
 	require.Equal(t, http.StatusNotFound, second.Code, second.Body.String())
-	assert.Equal(t, "NOT_FOUND", decodeProblem(t, second)["code"])
+	assert.Equal(t, "NOT_FOUND", decodeProblem(t, second)["errorCode"])
 }

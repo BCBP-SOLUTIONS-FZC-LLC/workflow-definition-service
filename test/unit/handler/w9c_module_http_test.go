@@ -20,16 +20,16 @@ import (
 )
 
 const (
-	w9cTypeBadRequest = "https://api.workflow.platform/errors/bad-request"
-	w9cTypeNotFound   = "https://api.workflow.platform/errors/not-found"
+	w9cTypeBadRequest = "https://errors.company.com/platform/bad-request"
+	w9cTypeNotFound   = "https://errors.company.com/platform/not-found"
 	w9cTypeConflict   = "https://api.workflow.platform/errors/conflict"
-	w9cTypeValidation = "https://api.workflow.platform/errors/validation-failed"
-	w9cTypeInternal   = "https://api.workflow.platform/errors/internal-error"
+	w9cTypeValidation = "https://errors.company.com/platform/validation-failed"
+	w9cTypeInternal   = "https://errors.company.com/platform/internal-error"
 
 	w9cNSBPMN  = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 	w9cNSZeebe = "http://camunda.org/schema/zeebe/1.0"
 
-	w9cDetailInternal = "an unexpected error occurred"
+	w9cDetailInternal = ""
 	w9cLeaked         = "pq: relation workflow_module_version is corrupt"
 )
 
@@ -38,12 +38,12 @@ type w9cProblem struct {
 	Status        int    `json:"status"`
 	Detail        string `json:"detail"`
 	Instance      string `json:"instance"`
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	InvalidParams []struct {
-		Name   string `json:"name"`
-		Reason string `json:"reason"`
+		Name   string `json:"field"`
+		Reason string `json:"message"`
 		Code   string `json:"code"`
-	} `json:"invalid_params"`
+	} `json:"validationErrors"`
 }
 
 func w9cDecode(t *testing.T, rec *httptest.ResponseRecorder) w9cProblem {
@@ -116,7 +116,7 @@ func TestAddModuleVersion_UnparseableXML_Returns400InvalidBpmnXmlAndStoresNothin
 
 			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 			p := w9cDecode(t, rec)
-			assert.Equal(t, w9cTypeBadRequest, p.Type)
+			assert.Equal(t, wantProblemType("INVALID_BPMN_XML"), p.Type)
 			assert.Equal(t, http.StatusBadRequest, p.Status)
 			assert.Equal(t, "INVALID_BPMN_XML", p.Code)
 			assert.Equal(t, "the BPMN document could not be parsed", p.Detail)
@@ -149,10 +149,11 @@ func TestAddModuleVersion_XMLWithoutADeclaredNamespace_Returns422MissingNamespac
 
 			require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 			p := w9cDecode(t, rec)
-			assert.Equal(t, w9cTypeValidation, p.Type)
+			assert.Equal(t, wantProblemType("BPMN_VALIDATION_FAILED"), p.Type)
 			assert.Equal(t, http.StatusUnprocessableEntity, p.Status)
 			assert.Equal(t, "BPMN_VALIDATION_FAILED", p.Code)
 			assert.Equal(t, w9cAddVersionPath(), p.Instance)
+			require.Len(t, p.InvalidParams, 1)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, "MISSING_NAMESPACE", p.InvalidParams[0].Code)
 			assert.Contains(t, p.InvalidParams[0].Reason, tc.wantReason)
@@ -196,9 +197,10 @@ func TestAddModuleVersion_XMLWithNoProcessOrSeveral_Returns422NamingTheProcessCo
 
 			require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 			p := w9cDecode(t, rec)
-			assert.Equal(t, w9cTypeValidation, p.Type)
+			assert.Equal(t, wantProblemType("BPMN_VALIDATION_FAILED"), p.Type)
 			assert.Equal(t, "BPMN_VALIDATION_FAILED", p.Code)
 			assert.Equal(t, w9cAddVersionPath(), p.Instance)
+			require.Len(t, p.InvalidParams, 1)
 			require.Len(t, p.InvalidParams, 1)
 			assert.Equal(t, tc.wantCode, p.InvalidParams[0].Code)
 			assert.Equal(t, tc.wantReason, p.InvalidParams[0].Reason)
@@ -223,11 +225,12 @@ func TestPublishModuleVersion_DraftCallsAnUnresolvableModule_Returns422OnTheCall
 
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	p := w9cDecode(t, rec)
-	assert.Equal(t, w9cTypeValidation, p.Type)
+	assert.Equal(t, wantProblemType("BPMN_VALIDATION_FAILED"), p.Type)
 	assert.Equal(t, "BPMN_VALIDATION_FAILED", p.Code)
 	assert.Equal(t, w9cPublishPath(), p.Instance)
 	require.Len(t, p.InvalidParams, 1)
 	assert.Equal(t, "Alpha_Call", p.InvalidParams[0].Name)
+	require.Len(t, p.InvalidParams, 1)
 	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", p.InvalidParams[0].Code)
 	assert.Contains(t, p.InvalidParams[0].Reason, missing)
 	assert.Zero(t, w.tx.runs.Load(), "a refused draft never opens the publish transaction")
@@ -256,11 +259,12 @@ func TestPublishModuleVersion_ProblemInsideACalledModule_Returns422OnTheRootCall
 
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	p := w9cDecode(t, rec)
-	assert.Equal(t, w9cTypeValidation, p.Type)
+	assert.Equal(t, wantProblemType("BPMN_VALIDATION_FAILED"), p.Type)
 	assert.Equal(t, "BPMN_VALIDATION_FAILED", p.Code)
 	assert.Equal(t, w9cPublishPath(), p.Instance)
 	require.Len(t, p.InvalidParams, 1, "the problem is reported once, on the call of the module being published")
 	assert.Equal(t, "Alpha_Call", p.InvalidParams[0].Name, "the finding points at the root call, not at Beta_Call or Gamma_Call")
+	require.Len(t, p.InvalidParams, 1)
 	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", p.InvalidParams[0].Code)
 	assert.True(t, strings.HasPrefix(p.InvalidParams[0].Reason,
 		`inside module "`+beta+`" version 1 → module "`+gamma+`" version 1: `), p.InvalidParams[0].Reason)
@@ -346,9 +350,7 @@ func TestPublishModuleVersion_CompilerOrResolverFails_Returns500WithoutTheIntern
 			assert.NotContains(t, rec.Body.String(), w9cLeaked)
 			assert.Zero(t, w.tx.runs.Load(), "a failed check never opens the publish transaction")
 			assert.Empty(t, w.log.infoLines("module version published"))
-			logged := w.log.errorLines("request failed")
-			require.Len(t, logged, 1)
-			assert.EqualValues(t, http.StatusInternalServerError, logged[0].fields["status"])
+			requireOneAttachedCause(t, rec, w9cLeaked)
 		})
 	}
 }
@@ -376,7 +378,7 @@ func TestPublishModuleVersion_ActivePointerUpdateFails_MapsTheCauseAndReportsNoS
 			name:       "the version is not published",
 			cause:      domain.ErrVersionNotPublished,
 			wantStatus: http.StatusConflict,
-			wantType:   w9cTypeConflict,
+			wantType:   wantProblemType("INVALID_VERSION_STATUS"),
 			wantCode:   "INVALID_VERSION_STATUS",
 			wantDetail: "workflow version is not in PUBLISHED status",
 		},
@@ -432,7 +434,7 @@ func TestPublishModuleVersion_ArchivedVersion_Returns409AndChangesNothing(t *tes
 
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	p := w9cDecode(t, rec)
-	assert.Equal(t, w9cTypeConflict, p.Type)
+	assert.Equal(t, wantProblemType("INVALID_VERSION_STATUS"), p.Type)
 	assert.Equal(t, http.StatusConflict, p.Status)
 	assert.Equal(t, "INVALID_VERSION_STATUS", p.Code)
 	assert.Equal(t, "invalid version status for this operation", p.Detail)
@@ -467,7 +469,7 @@ func TestArchiveModule_ActiveVersionClearedBeforeTheTransactionRead_Returns409No
 
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	p := w9cDecode(t, rec)
-	assert.Equal(t, w9cTypeConflict, p.Type)
+	assert.Equal(t, wantProblemType("NO_ACTIVE_VERSION"), p.Type)
 	assert.Equal(t, http.StatusConflict, p.Status)
 	assert.Equal(t, "NO_ACTIVE_VERSION", p.Code)
 	assert.Equal(t, "no active version", p.Detail)

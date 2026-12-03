@@ -45,7 +45,7 @@ func TestListModuleUsages_StoreUnavailable_Returns503(t *testing.T) {
 			w := do(newRouter(h), req(http.MethodGet, "/api/v1/modules/"+testWFID.String()+"/usages", nil))
 
 			require.Equal(t, http.StatusServiceUnavailable, w.Code)
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", decodeProblem(t, w)["code"])
+			assert.Equal(t, "UPSTREAM_UNAVAILABLE", decodeProblem(t, w)["errorCode"])
 			assert.Equal(t, testTenantID, gotTenant)
 			assert.Equal(t, testWFID, gotModule)
 		})

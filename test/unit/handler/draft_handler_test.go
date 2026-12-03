@@ -49,7 +49,7 @@ func TestGetDraft_NoDraftExists(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	var prob map[string]any
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&prob))
-	assert.Equal(t, "DRAFT_NOT_FOUND", prob["code"])
+	assert.Equal(t, "DRAFT_NOT_FOUND", prob["errorCode"])
 }
 
 func TestInitDraft_Forbidden(t *testing.T) {
@@ -91,7 +91,7 @@ func TestInitDraft_DraftAlreadyExists(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, w.Code)
 	var prob map[string]any
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&prob))
-	assert.Equal(t, "DRAFT_ALREADY_EXISTS", prob["code"])
+	assert.Equal(t, "DRAFT_ALREADY_EXISTS", prob["errorCode"])
 }
 
 func TestInitDraft_NotFound(t *testing.T) {
@@ -165,7 +165,7 @@ func TestUpdateDraft_DraftConcurrency(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, w.Code)
 	var prob map[string]any
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&prob))
-	assert.Equal(t, "DRAFT_CONCURRENCY", prob["code"])
+	assert.Equal(t, "DRAFT_CONCURRENCY", prob["errorCode"])
 }
 
 func TestDiscardDraft_Forbidden(t *testing.T) {

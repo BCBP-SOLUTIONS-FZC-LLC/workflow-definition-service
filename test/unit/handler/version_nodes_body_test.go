@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-models/v2/pkg/dsl"
@@ -25,31 +24,6 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/service"
 )
 
-type sgDErrorEntry struct {
-	msg    string
-	fields map[string]any
-}
-
-type sgDErrorLog struct {
-	mu      sync.Mutex
-	entries []sgDErrorEntry
-}
-
-func (l *sgDErrorLog) Error(msg string, fields map[string]any) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.entries = append(l.entries, sgDErrorEntry{msg: msg, fields: fields})
-}
-func (*sgDErrorLog) Debug(string, map[string]any) {}
-func (*sgDErrorLog) Info(string, map[string]any)  {}
-func (*sgDErrorLog) Warn(string, map[string]any)  {}
-
-func (l *sgDErrorLog) snapshot() []sgDErrorEntry {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]sgDErrorEntry(nil), l.entries...)
-}
-
 func sgDGet(router *gin.Engine, path string) *httptest.ResponseRecorder {
 	return do(router, req(http.MethodGet, path, nil))
 }
@@ -58,19 +32,14 @@ func sgDNodesPath() string {
 	return "/api/v1/workflows/" + testWFID.String() + "/versions/" + testVerID.String() + "/nodes"
 }
 
-func sgDRealNodesRouter(t *testing.T, v *domain.WorkflowVersion, getErr error, log *sgDErrorLog) (do func() (int, []byte)) {
+func sgDRealNodesRouter(t *testing.T, v *domain.WorkflowVersion, getErr error) (do func() *httptest.ResponseRecorder) {
 	t.Helper()
 	repo := mocks.NewMockWorkflowVersionRepository(gomock.NewController(t))
 	repo.EXPECT().GetByID(gomock.Any(), testTenantID, testVerID).Return(v, getErr)
 	svc := service.NewVersionService(service.VersionDeps{Versions: repo, Compiler: bpmn_compiler.New()})
-	services := handler.Services{Versions: svc}
-	if log != nil {
-		services.Log = log
-	}
-	router := newRouter(handler.New(services))
-	return func() (int, []byte) {
-		w := sgDGet(router, sgDNodesPath())
-		return w.Code, w.Body.Bytes()
+	router := newRouter(handler.New(handler.Services{Versions: svc}))
+	return func() *httptest.ResponseRecorder {
+		return sgDGet(router, sgDNodesPath())
 	}
 }
 
@@ -175,26 +144,20 @@ func TestGetVersionNodes_StoredPlanThatDoesNotExpand_Returns500WithoutInternalTe
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			log := &sgDErrorLog{}
-
-			code, body := sgDRealNodesRouter(t, sgDStoredPlan(t, tc.plan), nil, log)()
+			w := sgDRealNodesRouter(t, sgDStoredPlan(t, tc.plan), nil)()
+			code, body := w.Code, w.Body.Bytes()
 
 			require.Equal(t, http.StatusInternalServerError, code, string(body))
 			var prob map[string]any
 			require.NoError(t, json.Unmarshal(body, &prob))
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-			assert.Equal(t, "an unexpected error occurred", prob["detail"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.True(t, strings.HasSuffix(prob["type"].(string), "/internal-error"), "type = %v", prob["type"])
 			for _, leak := range tc.wantLeak {
 				assert.NotContains(t, string(body), leak)
 			}
-			entries := log.snapshot()
-			require.Len(t, entries, 1)
-			assert.Equal(t, "request failed", entries[0].msg)
-			assert.Equal(t, testTenantID.String(), entries[0].fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), entries[0].fields["user_id"])
-			assert.Contains(t, entries[0].fields["error"], testVerID.String())
-			assert.Contains(t, entries[0].fields["error"], tc.wantLog)
+			requireOneAttachedCause(t, w, testVerID.String())
+			requireOneAttachedCause(t, w, tc.wantLog)
 		})
 	}
 }
@@ -202,38 +165,34 @@ func TestGetVersionNodes_StoredPlanThatDoesNotExpand_Returns500WithoutInternalTe
 func TestGetVersionNodes_UnclassifiedLookupFailure_Returns500WithGenericDetailAndLogsIt(t *testing.T) {
 	t.Parallel()
 
-	log := &sgDErrorLog{}
 	lookupErr := errors.New("pq: relation workflow_version is corrupted at 10.0.0.7")
 
-	code, body := sgDRealNodesRouter(t, nil, lookupErr, log)()
+	w := sgDRealNodesRouter(t, nil, lookupErr)()
+	code, body := w.Code, w.Body.Bytes()
 
 	require.Equal(t, http.StatusInternalServerError, code, string(body))
 	var prob map[string]any
 	require.NoError(t, json.Unmarshal(body, &prob))
-	assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-	assert.Equal(t, "an unexpected error occurred", prob["detail"])
+	assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+	assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 	assert.Equal(t, float64(http.StatusInternalServerError), prob["status"])
 	assert.Equal(t, sgDNodesPath(), prob["instance"])
 	for _, leak := range []string{"pq:", "corrupted", "10.0.0.7", "workflow_version"} {
 		assert.NotContains(t, string(body), leak)
 	}
-	entries := log.snapshot()
-	require.Len(t, entries, 1)
-	assert.Equal(t, "request failed", entries[0].msg)
-	assert.Equal(t, 500, entries[0].fields["status"])
-	assert.Contains(t, entries[0].fields["error"], "corrupted")
-	assert.Equal(t, testTenantID.String(), entries[0].fields["tenant_id"])
+	requireOneAttachedCause(t, w, "corrupted")
 }
 
 func TestGetVersionNodes_NoSuchVersion_ReturnsNotFoundProblem(t *testing.T) {
 	t.Parallel()
 
-	code, body := sgDRealNodesRouter(t, nil, fmt.Errorf("lookup: %w", domain.ErrNotFound), nil)()
+	w := sgDRealNodesRouter(t, nil, fmt.Errorf("lookup: %w", domain.ErrNotFound))()
+	code, body := w.Code, w.Body.Bytes()
 
 	require.Equal(t, http.StatusNotFound, code, string(body))
 	var prob map[string]any
 	require.NoError(t, json.Unmarshal(body, &prob))
-	assert.Equal(t, "NOT_FOUND", prob["code"])
-	assert.Equal(t, "https://api.workflow.platform/errors/not-found", prob["type"])
+	assert.Equal(t, "NOT_FOUND", prob["errorCode"])
+	assert.Equal(t, "https://errors.company.com/platform/not-found", prob["type"])
 	assert.Equal(t, sgDNodesPath(), prob["instance"])
 }

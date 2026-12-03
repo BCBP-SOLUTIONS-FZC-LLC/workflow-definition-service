@@ -55,11 +55,11 @@ func TestBindStrictJSON_EmptyOrWhitespaceBody_AnswersBadRequestNotValidJSON(t *t
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			p := decodeProblem(t, w.Body.Bytes())
-			assert.Equal(t, CodeBadRequest, p.Code)
-			assert.Equal(t, "request body is not valid JSON", p.Detail)
+			assert.Equal(t, "VALIDATION_FAILED", p.ErrorCode)
+			assert.Equal(t, "The request body is empty.", p.Detail)
 			assert.Equal(t, http.StatusBadRequest, p.Status)
 			assert.Equal(t, "/w2a-bind", p.Instance)
-			assert.Empty(t, p.InvalidParams)
+			assert.Empty(t, p.ValidationErrors)
 		})
 	}
 }

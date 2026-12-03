@@ -1,8 +1,8 @@
 package handler
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/domain"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/port"
@@ -42,11 +43,11 @@ func newTestCtx(path string) (*gin.Context, *httptest.ResponseRecorder) {
 	return c, w
 }
 
-func decodeProblem(t *testing.T, body []byte) problemDetails {
+func decodeProblem(t *testing.T, body []byte) *problem.Problem {
 	t.Helper()
-	var p problemDetails
-	if err := json.Unmarshal(body, &p); err != nil {
-		t.Fatalf("failed to decode problemDetails: %v\nbody: %s", err, body)
+	p, err := problem.Decode(bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("failed to decode problem: %v\nbody: %s", err, body)
 	}
 	return p
 }
@@ -90,15 +91,15 @@ func TestErrResponse_StatusAndCode(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c, w := newTestCtx("/test-path")
-			errResponse(c, nil, tt.err)
+			errResponse(c, tt.err)
 
 			if w.Code != tt.wantStatus {
 				t.Errorf("HTTP status = %d, want %d", w.Code, tt.wantStatus)
 			}
 
 			p := decodeProblem(t, w.Body.Bytes())
-			if p.Code != tt.wantCode {
-				t.Errorf("code = %q, want %q", p.Code, tt.wantCode)
+			if p.ErrorCode != string(tt.wantCode) {
+				t.Errorf("errorCode = %q, want %q", p.ErrorCode, tt.wantCode)
 			}
 			if p.Status != tt.wantStatus {
 				t.Errorf("body.status = %d, want %d", p.Status, tt.wantStatus)
@@ -150,23 +151,23 @@ func TestErrResponse_ValidationFailedError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c, w := newTestCtx("/validate")
-			errResponse(c, nil, tt.err)
+			errResponse(c, tt.err)
 
 			if w.Code != http.StatusUnprocessableEntity {
 				t.Errorf("status = %d, want 422", w.Code)
 			}
 			p := decodeProblem(t, w.Body.Bytes())
-			if p.Code != CodeBPMNValidation {
-				t.Errorf("code = %q, want %q", p.Code, CodeBPMNValidation)
+			if p.ErrorCode != string(CodeBPMNValidation) {
+				t.Errorf("errorCode = %q, want %q", p.ErrorCode, CodeBPMNValidation)
 			}
-			if len(p.InvalidParams) != tt.wantParamCount {
-				t.Fatalf("invalid_params len = %d, want %d", len(p.InvalidParams), tt.wantParamCount)
+			if len(p.ValidationErrors) != tt.wantParamCount {
+				t.Fatalf("validationErrors len = %d, want %d", len(p.ValidationErrors), tt.wantParamCount)
 			}
-			if tt.wantFirstNodeID != "" && p.InvalidParams[0].Name != tt.wantFirstNodeID {
-				t.Errorf("invalid_params[0].name = %q, want %q", p.InvalidParams[0].Name, tt.wantFirstNodeID)
+			if tt.wantFirstNodeID != "" && p.ValidationErrors[0].Field != tt.wantFirstNodeID {
+				t.Errorf("validationErrors[0].field = %q, want %q", p.ValidationErrors[0].Field, tt.wantFirstNodeID)
 			}
-			if tt.wantFirstCode != "" && p.InvalidParams[0].Code != tt.wantFirstCode {
-				t.Errorf("invalid_params[0].code = %q, want %q", p.InvalidParams[0].Code, tt.wantFirstCode)
+			if tt.wantFirstCode != "" && p.ValidationErrors[0].Code != string(tt.wantFirstCode) {
+				t.Errorf("validationErrors[0].code = %q, want %q", p.ValidationErrors[0].Code, tt.wantFirstCode)
 			}
 		})
 	}
@@ -189,11 +190,11 @@ func TestWriteProblem(t *testing.T) {
 			wantContentType: "application/problem+json",
 		},
 		{
-			name:     "unknown status falls back to internal-error type",
+			name:     "a platform code at another status is a definition type",
 			status:   http.StatusTeapot,
 			code:     CodeInternal,
 			detail:   "teapot",
-			wantType: errBase + "internal-error",
+			wantType: "https://errors.company.com/definition/internal-error",
 		},
 	}
 
@@ -216,66 +217,79 @@ func TestWriteProblem(t *testing.T) {
 	}
 }
 
-func TestErrResponse_Logger(t *testing.T) {
+func TestErrResponse_RecordsTheCauseOnTheContextAndWritesTheMappedStatus(t *testing.T) {
 	tests := []struct {
 		name       string
-		run        func(log *spyLogger) *httptest.ResponseRecorder
+		err        error
 		wantStatus int
-		wantErrors int
 	}{
-		{
-			name: "5xx logs error",
-			run: func(log *spyLogger) *httptest.ResponseRecorder {
-				c, w := newTestCtx("/api/v1/something")
-				errResponse(c, log, errors.New("unexpected failure"))
-				return w
-			},
-			wantStatus: http.StatusInternalServerError,
-			wantErrors: 1,
-		},
-		{
-			name: "4xx does not log",
-			run: func(log *spyLogger) *httptest.ResponseRecorder {
-				c, w := newTestCtx("/api/v1/something")
-				errResponse(c, log, domain.ErrNotFound)
-				return w
-			},
-			wantStatus: http.StatusNotFound,
-			wantErrors: 0,
-		},
-		{
-			name: "5xx with request context",
-			run: func(log *spyLogger) *httptest.ResponseRecorder {
-				r := gin.New()
-				for _, mw := range gincommon.ProtectedMiddlewares(gincommon.Config{}) {
-					r.Use(mw)
-				}
-				r.GET("/test", func(c *gin.Context) {
-					errResponse(c, log, errors.New("something internal"))
-				})
-				w := httptest.NewRecorder()
-				req := httptest.NewRequest(http.MethodGet, "/test", nil)
-				req.Header.Set("x-tenant-id", "11111111-1111-1111-1111-111111111111")
-				req.Header.Set("x-user-id", "22222222-2222-2222-2222-222222222222")
-				r.ServeHTTP(w, req)
-				return w
-			},
-			wantStatus: http.StatusInternalServerError,
-			wantErrors: 1,
-		},
+		{"5xx", errors.New("unexpected failure"), http.StatusInternalServerError},
+		{"4xx", domain.ErrNotFound, http.StatusNotFound},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			log := &spyLogger{}
-			w := tt.run(log)
+			c, w := newTestCtx("/api/v1/something")
+			errResponse(c, tt.err)
 			if w.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", w.Code, tt.wantStatus)
 			}
-			if log.errors != tt.wantErrors {
-				t.Errorf("log.errors = %d, want %d", log.errors, tt.wantErrors)
+			if last := c.Errors.Last(); last == nil || !errors.Is(last.Err, tt.err) {
+				t.Errorf("c.Errors.Last() = %v, want %v", last, tt.err)
 			}
 		})
+	}
+}
+
+func TestErrResponse_WithRequestContext_The5xxCarriesTheTenantAndNoDetail(t *testing.T) {
+	r := gin.New()
+	for _, mw := range gincommon.ProtectedMiddlewares(gincommon.Config{}) {
+		r.Use(mw)
+	}
+	r.GET("/test", func(c *gin.Context) {
+		errResponse(c, errors.New("something internal"))
+	})
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/test", nil)
+	req.Header.Set("x-tenant-id", "11111111-1111-1111-1111-111111111111")
+	req.Header.Set("x-user-id", "22222222-2222-2222-2222-222222222222")
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", w.Code)
+	}
+	p := decodeProblem(t, w.Body.Bytes())
+	if p.TenantID != "11111111-1111-1111-1111-111111111111" {
+		t.Errorf("tenantId = %q", p.TenantID)
+	}
+	if p.Detail != "" {
+		t.Errorf("detail = %q, want none on a 5xx", p.Detail)
+	}
+	if bytes.Contains(w.Body.Bytes(), []byte("something internal")) {
+		t.Errorf("the cause leaked into the body: %s", w.Body.String())
+	}
+}
+
+func TestMappedProblem_AnErrorNoCaseKnows_IsLeftUnclassifiedSoThePlatformCountsAndLogsIt(t *testing.T) {
+	p := mappedProblem(errors.New("pq: connection reset"))
+
+	if !p.Unclassified() {
+		t.Fatal("an unexpected error must reach the library unclassified, so the platform counts it and logs its error chain")
+	}
+	if p.Status() != http.StatusInternalServerError || p.Err == nil {
+		t.Fatalf("want a 500 carrying its cause, got status %d, cause %v", p.Status(), p.Err)
+	}
+}
+
+func TestMappedProblem_AnErrorACaseKnows_IsClassified(t *testing.T) {
+	for name, err := range map[string]error{
+		"not found":            domain.ErrNotFound,
+		"upstream unavailable": domain.ErrUpstreamUnavailable,
+		"a client hang-up":     context.Canceled,
+	} {
+		if mappedProblem(err).Unclassified() {
+			t.Errorf("%s is a known failure and must not count as unclassified", name)
+		}
 	}
 }
 
@@ -325,30 +339,28 @@ func TestLogForbiddenXML(t *testing.T) {
 	}
 }
 
-func TestErrResponse_AClientHangUp_Answers503WithoutAnErrorLog(t *testing.T) {
+func TestErrResponse_AClientHangUpOrUnavailableUpstream_Answers503(t *testing.T) {
 	cases := []struct {
-		name    string
-		err     error
-		wantLog int
+		name string
+		err  error
 	}{
-		{"bare cancel", context.Canceled, 0},
-		{"wrapped cancel", fmt.Errorf("get workflow: %w", context.Canceled), 0},
-		{"cancel mapped as unavailable by the store", fmt.Errorf("%w: %w", domain.ErrUpstreamUnavailable, context.Canceled), 0},
-		{"deadline passed is still logged", fmt.Errorf("get workflow: %w", context.DeadlineExceeded), 1},
-		{"unavailable without a cancel is still logged", fmt.Errorf("calling execution: %w", domain.ErrUpstreamUnavailable), 1},
+		{"bare cancel", context.Canceled},
+		{"wrapped cancel", fmt.Errorf("get workflow: %w", context.Canceled)},
+		{"cancel mapped as unavailable by the store", fmt.Errorf("%w: %w", domain.ErrUpstreamUnavailable, context.Canceled)},
+		{"deadline passed", fmt.Errorf("get workflow: %w", context.DeadlineExceeded)},
+		{"unavailable without a cancel", fmt.Errorf("calling execution: %w", domain.ErrUpstreamUnavailable)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			log := &spyLogger{}
 			c, w := newTestCtx("/api/v1/workflows")
 
-			errResponse(c, log, tc.err)
+			errResponse(c, tc.err)
 
 			if w.Code != http.StatusServiceUnavailable {
 				t.Errorf("status = %d, want 503", w.Code)
 			}
-			if log.errors != tc.wantLog {
-				t.Errorf("error log lines = %d, want %d", log.errors, tc.wantLog)
+			if p := decodeProblem(t, w.Body.Bytes()); p.ErrorCode != string(CodeUpstream) {
+				t.Errorf("errorCode = %q, want %q", p.ErrorCode, CodeUpstream)
 			}
 		})
 	}

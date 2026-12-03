@@ -31,7 +31,7 @@ func TestPublishVersion_RealService_VersionOfAnotherWorkflow_Returns404(t *testi
 			w := do(router, adminReq(http.MethodPost, publishRequestTestPath(), nil))
 
 			require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
-			assert.Equal(t, "NOT_FOUND", decodeProblem(t, w)["code"])
+			assert.Equal(t, "NOT_FOUND", decodeProblem(t, w)["errorCode"])
 		})
 	}
 }
@@ -44,5 +44,5 @@ func TestPublishVersion_RealService_PublishedVersionOfThisWorkflow_Returns409(t 
 	w := do(router, adminReq(http.MethodPost, publishRequestTestPath(), nil))
 
 	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
-	assert.Equal(t, "INVALID_VERSION_STATUS", decodeProblem(t, w)["code"])
+	assert.Equal(t, "INVALID_VERSION_STATUS", decodeProblem(t, w)["errorCode"])
 }

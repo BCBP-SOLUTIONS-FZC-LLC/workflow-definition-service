@@ -20,13 +20,6 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/service"
 )
 
-const (
-	w8cTypeBadRequest = "https://api.workflow.platform/errors/bad-request"
-	w8cTypeTooLarge   = "https://api.workflow.platform/errors/payload-too-large"
-	w8cTypeForbidden  = "https://api.workflow.platform/errors/forbidden"
-	w8cTypeInternal   = "https://api.workflow.platform/errors/internal-error"
-)
-
 func w8cRawReq(method, path, body, roles string) *http.Request {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
@@ -45,8 +38,8 @@ func w8cAssertProblem(t *testing.T, w *httptest.ResponseRecorder, status int, wa
 	prob := decodeProblem(t, w)
 	assert.Equal(t, wantType, prob["type"])
 	assert.Equal(t, float64(status), prob["status"])
-	assert.Equal(t, wantCode, prob["code"])
-	assert.Equal(t, wantDetail, prob["detail"])
+	assert.Equal(t, wantCode, prob["errorCode"])
+	assert.Equal(t, wantDetail, detailOf(prob))
 	assert.Equal(t, wantInstance, prob["instance"])
 	return prob
 }
@@ -74,34 +67,34 @@ func TestCreateModule_BodyIsNotUsableJSON_Returns400BadRequestProblemNamingNoFie
 		wantDetail string
 		wantParams []map[string]any
 	}{
-		{"empty body", ``, "request body is not valid JSON", nil},
-		{"whitespace only", " \n\t ", "request body is not valid JSON", nil},
-		{"truncated JSON", `{"name": `, "request body is not valid JSON", nil},
-		{"text that is not JSON", `zzq_not_json`, "request body is not valid JSON", nil},
-		{"data after the JSON value", `{"name":"m","bpmn_xml":"<bpmn/>"} {}`, "request body is not valid JSON", nil},
+		{"empty body", ``, "The request body is empty.", nil},
+		{"whitespace only", " \n\t ", "The request body is empty.", nil},
+		{"truncated JSON", `{"name": `, "The request body is not valid JSON.", nil},
+		{"text that is not JSON", `zzq_not_json`, "The request body is not valid JSON.", nil},
+		{"data after the JSON value", `{"name":"m","bpmn_xml":"<bpmn/>"} {}`, "The request body has data after the JSON value.", nil},
 		{
 			"a field of the wrong type",
 			`{"name":123,"bpmn_xml":"<bpmn/>"}`,
-			"request body has a field of the wrong type",
-			[]map[string]any{{"name": "name", "reason": "has the wrong type"}},
+			"",
+			[]map[string]any{{"field": "name", "message": "must be a string"}},
 		},
 		{
 			"a scope that is a number",
 			`{"name":"m","scope":1,"bpmn_xml":"<bpmn/>"}`,
-			"request body has a field of the wrong type",
-			[]map[string]any{{"name": "scope", "reason": "has the wrong type"}},
+			"",
+			[]map[string]any{{"field": "scope", "message": "must be a string"}},
 		},
 		{
 			"a bpmn_xml that is an object",
 			`{"name":"m","bpmn_xml":{"a":1}}`,
-			"request body has a field of the wrong type",
-			[]map[string]any{{"name": "bpmn_xml", "reason": "has the wrong type"}},
+			"",
+			[]map[string]any{{"field": "bpmn_xml", "message": "must be a string"}},
 		},
 		{
 			"a description of the wrong type",
 			`{"name":"m","description":["x"],"bpmn_xml":"<bpmn/>"}`,
-			"request body has a field of the wrong type",
-			[]map[string]any{{"name": "description", "reason": "has the wrong type"}},
+			"",
+			[]map[string]any{{"field": "description", "message": "must be a string"}},
 		},
 	}
 	for _, tc := range cases {
@@ -112,21 +105,19 @@ func TestCreateModule_BodyIsNotUsableJSON_Returns400BadRequestProblemNamingNoFie
 
 			w := do(newRouter(h), w8cRawReq(http.MethodPost, "/api/v1/modules", tc.body, "tenant_admin"))
 
-			prob := w8cAssertProblem(t, w, http.StatusBadRequest, w8cTypeBadRequest, "BAD_REQUEST", tc.wantDetail, "/api/v1/modules")
+			prob := w8cAssertProblem(t, w, http.StatusBadRequest, wantProblemType("VALIDATION_FAILED"), "VALIDATION_FAILED", tc.wantDetail, "/api/v1/modules")
 			if tc.wantParams == nil {
-				assert.NotContains(t, prob, "invalid_params")
+				assert.NotContains(t, prob, "validationErrors")
 			} else {
-				params, _ := prob["invalid_params"].([]any)
+				params, _ := prob["validationErrors"].([]any)
 				require.Len(t, params, len(tc.wantParams))
 				for i, want := range tc.wantParams {
 					got := params[i].(map[string]any)
-					assert.Equal(t, want["name"], got["name"])
-					assert.Equal(t, want["reason"], got["reason"])
+					assert.Equal(t, want["field"], got["field"])
+					assert.Equal(t, want["message"], got["message"])
 				}
 			}
 			assert.Zero(t, spy.calls, "a refused body never reaches the service")
-			assert.Len(t, log.warnCalls, 1, "the raw bind error is logged, not returned")
-			assert.Equal(t, "invalid request body", log.warnCalls[0])
 		})
 	}
 }
@@ -145,9 +136,9 @@ func TestCreateModule_BodyOverTenMegabytes_Returns413PayloadTooLargeProblem(t *t
 
 	w := do(r, w8cRawReq(http.MethodPost, "/api/v1/modules", big, "tenant_admin"))
 
-	prob := w8cAssertProblem(t, w, http.StatusRequestEntityTooLarge, w8cTypeTooLarge, "PAYLOAD_TOO_LARGE",
-		"request body exceeds the 10 MB limit", "/api/v1/modules")
-	assert.NotContains(t, prob, "invalid_params")
+	prob := w8cAssertProblem(t, w, http.StatusRequestEntityTooLarge, wantProblemType("PAYLOAD_TOO_LARGE"), "PAYLOAD_TOO_LARGE",
+		"The request body is too large.", "/api/v1/modules")
+	assert.NotContains(t, prob, "validationErrors")
 	assert.Zero(t, spy.calls, "an oversized body never reaches the service")
 }
 
@@ -197,7 +188,7 @@ func TestAddModuleVersion_CallerWhoseOnlyRoleIsPlatformOperator_Returns403Forbid
 
 				w := do(mount.build(h), w8cRawReq(http.MethodPost, path, `{"bpmn_xml":"<bpmn/>"}`, tc.roles))
 
-				w8cAssertProblem(t, w, http.StatusForbidden, w8cTypeForbidden, "FORBIDDEN", "caller lacks tenant_admin/tenant_owner role", path)
+				w8cAssertProblem(t, w, http.StatusForbidden, wantProblemType("FORBIDDEN"), "FORBIDDEN", "caller lacks tenant_admin/tenant_owner role", path)
 				assert.Zero(t, getCalls, "the role check comes before the module lookup")
 				assert.Zero(t, addCalls)
 			})

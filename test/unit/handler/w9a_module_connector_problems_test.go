@@ -27,7 +27,6 @@ import (
 const (
 	w9aCredentialsPath = "/api/v1/connectors/credentials"
 	w9aModulesPath     = "/api/v1/modules"
-	w9aProblemBase     = "https://api.workflow.platform/errors/"
 )
 
 type w9aSecretsStore struct {
@@ -73,13 +72,13 @@ func w9aRequestAsTenant(tenantID uuid.UUID, method, path string, body any) *http
 	return r
 }
 
-func w9aAssertProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, typeSuffix, code, instance string) map[string]any {
+func w9aAssertProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, _, code, instance string) map[string]any {
 	t.Helper()
 	require.Equal(t, status, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Header().Get("Content-Type"), "application/problem+json")
 	prob := decodeProblem(t, rec)
-	assert.Equal(t, w9aProblemBase+typeSuffix, prob["type"])
-	assert.Equal(t, code, prob["code"])
+	assert.Equal(t, wantProblemType(code), prob["type"])
+	assert.Equal(t, code, prob["errorCode"])
 	assert.EqualValues(t, status, prob["status"])
 	assert.Equal(t, instance, prob["instance"])
 	return prob
@@ -87,7 +86,7 @@ func w9aAssertProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, 
 
 func w9aInvalidParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, p := range raw {
@@ -330,7 +329,7 @@ func TestListModules_RepositoryReportsUpstreamUnavailableWrapped_Returns503(t *t
 			prob := w9aAssertProblem(t, rec, http.StatusServiceUnavailable, "service-unavailable", "UPSTREAM_UNAVAILABLE", w9aModulesPath)
 			assert.Equal(t, "an upstream dependency is temporarily unavailable", prob["detail"])
 			assert.NotContains(t, rec.Body.String(), leaked, "the cause is not sent to the caller")
-			assert.Equal(t, []string{"request failed"}, w.log.errorCalls, "the outage is logged once")
+			requireOneAttachedCause(t, rec, leaked)
 		})
 	}
 }
@@ -375,10 +374,10 @@ func TestCreateModule_CallNamesAModuleThatIsNotLiveForTheCaller_Returns422OnTheC
 			assert.Equal(t, "BPMN semantic or structural validation failed.", prob["detail"])
 			params := w9aInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, "Root_CallGone", params[0]["name"])
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-			assert.Contains(t, params[0]["reason"], `"Process_Gone"`)
-			assert.Contains(t, params[0]["reason"], "published, unarchived module")
+			assert.Equal(t, "Root_CallGone", params[0]["field"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
+			assert.Contains(t, params[0]["message"], `"Process_Gone"`)
+			assert.Contains(t, params[0]["message"], "published, unarchived module")
 		})
 	}
 }
@@ -397,10 +396,10 @@ func TestCreateModule_CallToTheModulesOwnProcessAtLatest_Returns422WithoutAnyLoo
 	prob := w9aAssertProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed", "BPMN_VALIDATION_FAILED", w9aModulesPath)
 	params := w9aInvalidParams(t, prob)
 	require.Len(t, params, 1)
-	assert.Equal(t, "Self_Call", params[0]["name"])
-	assert.Equal(t, "CALLED_ELEMENT_CYCLE", params[0]["code"])
-	assert.Contains(t, params[0]["reason"], `"Process_Self"`)
-	assert.Contains(t, params[0]["reason"], "the module being saved")
+	assert.Equal(t, "Self_Call", params[0]["field"])
+	assert.Equal(t, "CALLED_ELEMENT_CYCLE", findingsOf(t, prob)[0]["code"])
+	assert.Contains(t, params[0]["message"], `"Process_Self"`)
+	assert.Contains(t, params[0]["message"], "the module being saved")
 }
 
 func TestCreateModule_ProcessThatCallsItselfInItsOwnDiagram_Returns422CalledElementCycle(t *testing.T) {
@@ -413,8 +412,8 @@ func TestCreateModule_ProcessThatCallsItselfInItsOwnDiagram_Returns422CalledElem
 	prob := w9aAssertProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed", "BPMN_VALIDATION_FAILED", w9aModulesPath)
 	params := w9aInvalidParams(t, prob)
 	require.Len(t, params, 1)
-	assert.Equal(t, "Self_Call", params[0]["name"])
-	assert.Equal(t, "CALLED_ELEMENT_CYCLE", params[0]["code"])
+	assert.Equal(t, "Self_Call", params[0]["field"])
+	assert.Equal(t, "CALLED_ELEMENT_CYCLE", findingsOf(t, prob)[0]["code"])
 }
 
 func TestCreateModule_IssueInsideACalledModule_Returns422OnTheRootCallWithItsPath(t *testing.T) {
@@ -453,9 +452,9 @@ func TestCreateModule_IssueInsideACalledModule_Returns422OnTheRootCallWithItsPat
 			prob := w9aAssertProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed", "BPMN_VALIDATION_FAILED", w9aModulesPath)
 			params := w9aInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, "Root_CallMid", params[0]["name"], "the issue is attributed to the call in the module being saved")
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-			reason, _ := params[0]["reason"].(string)
+			assert.Equal(t, "Root_CallMid", params[0]["field"], "the issue is attributed to the call in the module being saved")
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
+			reason, _ := params[0]["message"].(string)
 			assert.True(t, strings.HasPrefix(reason, tc.wantPrefix), "reason %q starts with %q", reason, tc.wantPrefix)
 			assert.Contains(t, reason, `"Process_Gone"`)
 		})
@@ -473,12 +472,14 @@ func TestCreateModule_WriteStepFailsWithAGenericError_Returns500AndLogsIt(t *tes
 		{
 			name: "process id check",
 			setup: func(_ *testing.T, w *w9aModuleWire) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), &testTenantID, "Process_Review").Return(false, errors.New(leaked))
 			},
 		},
 		{
 			name: "module insert",
 			setup: func(t *testing.T, w *w9aModuleWire) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), &testTenantID, "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
 					func(_ context.Context, m *domain.Module) error {
@@ -494,6 +495,7 @@ func TestCreateModule_WriteStepFailsWithAGenericError_Returns500AndLogsIt(t *tes
 		{
 			name: "version insert",
 			setup: func(t *testing.T, w *w9aModuleWire) {
+				w.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 				w.modules.EXPECT().ProcessIDInUse(gomock.Any(), &testTenantID, "Process_Review").Return(false, nil)
 				w.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 				w.versions.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -520,9 +522,9 @@ func TestCreateModule_WriteStepFailsWithAGenericError_Returns500AndLogsIt(t *tes
 			rec := w.createModule("<bpmn/>")
 
 			prob := w9aAssertProblem(t, rec, http.StatusInternalServerError, "internal-error", "INTERNAL_ERROR", w9aModulesPath)
-			assert.Equal(t, "an unexpected error occurred", prob["detail"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.NotContains(t, rec.Body.String(), leaked)
-			assert.Equal(t, []string{"request failed"}, w.log.errorCalls)
+			requireOneAttachedCause(t, rec, leaked)
 		})
 	}
 }
@@ -578,15 +580,13 @@ func TestCreateModule_CompilerOrLookupFailsUnexpectedly_Returns500UnlessTheModul
 
 			prob := decodeProblem(t, rec)
 			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
-			assert.Equal(t, tc.wantCode, prob["code"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
 			assert.Equal(t, w9aModulesPath, prob["instance"])
 			assert.NotContains(t, rec.Body.String(), leaked)
 			if tc.wantStatus == http.StatusInternalServerError {
-				assert.Equal(t, w9aProblemBase+"internal-error", prob["type"])
-				assert.Equal(t, "an unexpected error occurred", prob["detail"])
-				assert.Equal(t, []string{"request failed"}, w.log.errorCalls)
-			} else {
-				assert.Empty(t, w.log.errorCalls, "a refused module is not a server failure")
+				assert.Equal(t, wantProblemType("INTERNAL_ERROR"), prob["type"])
+				assert.NotContains(t, prob, "detail", "a 500 carries no detail")
+				requireOneAttachedCause(t, rec, leaked)
 			}
 		})
 	}
@@ -619,7 +619,6 @@ func TestCreateModule_BPMNThatCannotBeParsed_Returns400AndWarnsOnlyForForbiddenX
 			assert.Equal(t, "the BPMN document could not be parsed", prob["detail"])
 			assert.NotContains(t, rec.Body.String(), "zzqent", "parser detail is not sent to the caller")
 			assert.Equal(t, tc.wantWarns, w.log.warnCalls)
-			assert.Empty(t, w.log.errorCalls, "a malformed document is a client error, not a server failure")
 		})
 	}
 }
@@ -646,7 +645,6 @@ func TestListModuleUsages_ModuleDoesNotExist_Returns404WithoutListingUsages(t *t
 
 			prob := w9aAssertProblem(t, rec, http.StatusNotFound, "not-found", "NOT_FOUND", path)
 			assert.Equal(t, "resource not found", prob["detail"])
-			assert.Empty(t, w.log.errorCalls, "a missing module is not a server failure")
 		})
 	}
 }
@@ -685,9 +683,9 @@ func TestGetModuleContract_CallNamesAModuleWithoutAPublishedVersion_Returns422On
 			prob := w9aAssertProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed", "BPMN_VALIDATION_FAILED", path)
 			params := w9aInvalidParams(t, prob)
 			require.Len(t, params, 1)
-			assert.Equal(t, "Root_CallGone", params[0]["name"])
-			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-			assert.Contains(t, params[0]["reason"], `"Process_Gone"`)
+			assert.Equal(t, "Root_CallGone", params[0]["field"])
+			assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
+			assert.Contains(t, params[0]["message"], `"Process_Gone"`)
 		})
 	}
 }
@@ -707,9 +705,9 @@ func TestGetModuleContract_IssueInsideACalledModule_Returns422OnTheRootCallWithI
 	prob := w9aAssertProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed", "BPMN_VALIDATION_FAILED", path)
 	params := w9aInvalidParams(t, prob)
 	require.Len(t, params, 1)
-	assert.Equal(t, "Root_CallInner", params[0]["name"], "the issue is attributed to the root call, not to the call inside the module")
-	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-	reason, _ := params[0]["reason"].(string)
+	assert.Equal(t, "Root_CallInner", params[0]["field"], "the issue is attributed to the root call, not to the call inside the module")
+	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
+	reason, _ := params[0]["message"].(string)
 	assert.True(t, strings.HasPrefix(reason, `inside module "Process_Inner" version 2: `), "reason: %s", reason)
 	assert.Contains(t, reason, `"Process_Gone"`)
 }

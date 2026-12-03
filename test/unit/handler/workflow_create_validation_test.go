@@ -57,7 +57,7 @@ func wfCreateBody(key, name, description string) map[string]any {
 
 func wfCreateInvalidParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, p := range raw {
@@ -79,20 +79,20 @@ func TestCreateWorkflow_FieldLengths_OverTheLimitIsRefusedNamed(t *testing.T) {
 			name:       "key one over the limit",
 			key:        strings.Repeat("a", 256),
 			wfName:     "Review",
-			wantParams: []map[string]string{{"name": "key", "reason": "must not exceed 255 characters"}},
+			wantParams: []map[string]string{{"field": "key", "message": "must not exceed 255 characters"}},
 		},
 		{
 			name:       "name one over the limit",
 			key:        "review",
 			wfName:     strings.Repeat("n", 256),
-			wantParams: []map[string]string{{"name": "name", "reason": "must not exceed 255 characters"}},
+			wantParams: []map[string]string{{"field": "name", "message": "must not exceed 255 characters"}},
 		},
 		{
 			name:        "description one over the limit",
 			key:         "review",
 			wfName:      "Review",
 			description: strings.Repeat("d", 2001),
-			wantParams:  []map[string]string{{"name": "description", "reason": "must not exceed 2000 characters"}},
+			wantParams:  []map[string]string{{"field": "description", "message": "must not exceed 2000 characters"}},
 		},
 		{
 			name:        "every field over the limit is listed together in field order",
@@ -100,9 +100,9 @@ func TestCreateWorkflow_FieldLengths_OverTheLimitIsRefusedNamed(t *testing.T) {
 			wfName:      strings.Repeat("n", 256),
 			description: strings.Repeat("d", 2001),
 			wantParams: []map[string]string{
-				{"name": "key", "reason": "must not exceed 255 characters"},
-				{"name": "name", "reason": "must not exceed 255 characters"},
-				{"name": "description", "reason": "must not exceed 2000 characters"},
+				{"field": "key", "message": "must not exceed 255 characters"},
+				{"field": "name", "message": "must not exceed 255 characters"},
+				{"field": "description", "message": "must not exceed 2000 characters"},
 			},
 		},
 	}
@@ -116,14 +116,14 @@ func TestCreateWorkflow_FieldLengths_OverTheLimitIsRefusedNamed(t *testing.T) {
 
 			require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			assert.Equal(t, "request fields exceed maximum length", prob["detail"])
-			assert.True(t, strings.HasSuffix(prob["type"].(string), "/errors/validation-failed"), "type = %v", prob["type"])
+			assert.Equal(t, wantProblemType("INVALID_INPUT"), prob["type"])
 			params := wfCreateInvalidParams(t, prob)
 			require.Len(t, params, len(tc.wantParams))
 			for i, want := range tc.wantParams {
-				assert.Equal(t, want["name"], params[i]["name"])
-				assert.Equal(t, want["reason"], params[i]["reason"])
+				assert.Equal(t, want["field"], params[i]["field"])
+				assert.Equal(t, want["message"], params[i]["message"])
 			}
 			assert.Empty(t, rec.calls, "an over-long field is refused before the service runs")
 		})
@@ -192,8 +192,8 @@ func TestCreateWorkflow_WhitespaceOnlyBody_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, "request body is not valid JSON", prob["detail"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.Equal(t, "The request body is empty.", prob["detail"])
 			assert.Empty(t, rec.calls)
 		})
 	}
@@ -226,7 +226,7 @@ func TestCreateWorkflow_RoleHeader_DecidesWhoMayCreate(t *testing.T) {
 				assert.Equal(t, "owner-wf", rec.calls[0].key)
 				return
 			}
-			assert.Equal(t, "FORBIDDEN", decodeProblem(t, w)["code"])
+			assert.Equal(t, "FORBIDDEN", decodeProblem(t, w)["errorCode"])
 			assert.Empty(t, rec.calls)
 		})
 	}
@@ -285,7 +285,7 @@ func TestCreateWorkflow_FailedAttemptWhoseLockReleaseFails_BlocksTheRetryUntilTh
 
 	retry := send()
 	require.Equal(t, http.StatusConflict, retry.Code, retry.Body.String())
-	assert.Equal(t, "IDEMPOTENCY_REQUEST_IN_PROGRESS", decodeProblem(t, retry)["code"])
+	assert.Equal(t, "IDEMPOTENCY_REQUEST_IN_PROGRESS", decodeProblem(t, retry)["errorCode"])
 	assert.Equal(t, 1, calls, "the retry inside the lock's lifetime does not reach the service")
 
 	require.NoError(t, mem.Del(context.Background(), pending...))
@@ -352,7 +352,7 @@ func TestCreateWorkflow_ModuleLookupFailure_MapsToTheDependencyStatusAndWritesNo
 			rec := do(w.router, adminReq(http.MethodPost, wfCreatePath, wfCreateBody("lookup-down", "Lookup down", "")))
 
 			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
-			assert.Equal(t, tc.wantCode, decodeProblem(t, rec)["code"])
+			assert.Equal(t, tc.wantCode, decodeProblem(t, rec)["errorCode"])
 			assert.NotContains(t, rec.Body.String(), tc.leakedText)
 		})
 	}

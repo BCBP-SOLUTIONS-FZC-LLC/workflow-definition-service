@@ -97,7 +97,7 @@ func TestInitDraft_ConcurrentRequestsForOneWorkflow_OneCreatedOneConflict(t *tes
 					createdID = res.body["version_id"]
 					assert.Equal(t, "DRAFT", res.body["status"])
 				case http.StatusConflict:
-					assert.Equal(t, "DRAFT_ALREADY_EXISTS", res.body["code"])
+					assert.Equal(t, "DRAFT_ALREADY_EXISTS", res.body["errorCode"])
 				}
 			}
 			sort.Ints(statuses)

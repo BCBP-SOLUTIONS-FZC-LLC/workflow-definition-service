@@ -17,7 +17,7 @@ type methodProblem struct {
 	Status   int    `json:"status"`
 	Detail   string `json:"detail"`
 	Instance string `json:"instance"`
-	Code     string `json:"code"`
+	Code     string `json:"errorCode"`
 }
 
 func TestRouter_AWrongMethodOnARegisteredPath_Answers405WithAnAllowHeader(t *testing.T) {
@@ -47,11 +47,11 @@ func TestRouter_AWrongMethodOnARegisteredPath_Answers405WithAnAllowHeader(t *tes
 			assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
 			var p methodProblem
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &p))
-			assert.Equal(t, "https://api.workflow.platform/errors/method-not-allowed", p.Type)
+			assert.Equal(t, "https://errors.company.com/platform/method-not-allowed", p.Type)
 			assert.Equal(t, "Method Not Allowed", p.Title)
 			assert.Equal(t, http.StatusMethodNotAllowed, p.Status)
 			assert.Equal(t, "METHOD_NOT_ALLOWED", p.Code)
-			assert.Equal(t, "the method is not allowed for this path", p.Detail)
+			assert.Equal(t, "The route does not support the request method.", p.Detail)
 			assert.Equal(t, tc.target, p.Instance)
 		})
 	}
@@ -89,7 +89,7 @@ func TestRouter_ATrailingSlashIsNotRedirected_ItAnswers404(t *testing.T) {
 			require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 			assert.Empty(t, w.Header().Get("Location"))
 			body := decodeUnroutedProblem(t, w)
-			assert.Equal(t, "NOT_FOUND", body.Code)
+			assert.Equal(t, "ROUTE_NOT_FOUND", body.Code)
 			assert.Equal(t, tc.target, body.Instance)
 		})
 	}

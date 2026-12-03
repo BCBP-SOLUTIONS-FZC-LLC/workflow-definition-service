@@ -24,12 +24,12 @@ func moduleVersionsListPath(query string) string {
 
 func moduleVersionsInvalidParamNames(t *testing.T, prob map[string]any) []string {
 	t.Helper()
-	raw, _ := prob["invalid_params"].([]any)
+	raw, _ := prob["validationErrors"].([]any)
 	names := make([]string, 0, len(raw))
 	for _, item := range raw {
 		entry, ok := item.(map[string]any)
 		require.True(t, ok, "invalid_params entry must be an object: %v", item)
-		name, _ := entry["name"].(string)
+		name, _ := entry["field"].(string)
 		names = append(names, name)
 	}
 	return names
@@ -50,7 +50,7 @@ func TestListModuleVersionsQuery_InvalidModuleID_Returns400(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "BAD_REQUEST", prob["code"])
+	assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 	assert.Equal(t, "invalid id: not a valid UUID", prob["detail"])
 	assert.False(t, called, "a malformed id must not reach the service")
 }
@@ -87,7 +87,7 @@ func TestListModuleVersionsQuery_InvalidPagination_Returns400NamingTheParameters
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			assert.Equal(t, tc.wantNames, moduleVersionsInvalidParamNames(t, prob))
 			assert.False(t, called, "invalid pagination must not reach the service")
 		})
@@ -190,7 +190,7 @@ func TestListModuleVersionsQuery_StoreFailure_MapsToStatusAndCode(t *testing.T) 
 
 			require.Equal(t, tc.wantStatus, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
 			assert.NotContains(t, w.Body.String(), "list query failed", "raw database text must not leak")
 		})
 	}

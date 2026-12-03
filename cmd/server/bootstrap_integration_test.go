@@ -429,37 +429,38 @@ func TestRunMigrations_Success_LogsStartAndFinish(t *testing.T) {
 	assert.True(t, applied)
 }
 
-func TestMain_MigrateMode_ChoosesTheDatabaseAndExitsCleanly(t *testing.T) {
+func TestMain_MigrateMode_UsesTheMigrationDatabaseAndExitsCleanly(t *testing.T) {
 	superDSN := cmdSrvSuperDSN(t)
 	const unreachable = "postgres://u:cmdsrv-secret-pw@127.0.0.1:1/wf?sslmode=disable"
+	target := cmdSrvEmptyDatabase(t, superDSN)
 
-	cases := []struct {
-		name string
-		env  func(target string) map[string]string
-	}{
-		{"MIGRATION_DATABASE_URL wins over DATABASE_URL", func(target string) map[string]string {
-			return map[string]string{"DATABASE_URL": unreachable, "MIGRATION_DATABASE_URL": target}
-		}},
-		{"DATABASE_URL is used when no migration URL is set", func(target string) map[string]string {
-			return map[string]string{"DATABASE_URL": target}
-		}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			target := cmdSrvEmptyDatabase(t, superDSN)
-			env := tc.env(target)
-			env["APP_ENV"] = "dev"
-			env["LOG_FILE"] = filepath.Join(t.TempDir(), "app.log")
+	res := cmdSrvRunMain(t, "migrate", map[string]string{
+		"DATABASE_URL":           unreachable,
+		"MIGRATION_DATABASE_URL": target,
+		"APP_ENV":                "dev",
+		"LOG_FILE":               filepath.Join(t.TempDir(), "app.log"),
+	})
 
-			res := cmdSrvRunMain(t, "migrate", env)
+	assert.Equal(t, 0, res.exitCode, "stderr: %s", res.stderr)
+	assert.NotContains(t, res.stderr, "migrate error")
+	assert.NotContains(t, res.stderr, "init error")
+	assert.True(t, cmdSrvRegclass(t, target, "wf_definition_migrations"))
+	assert.True(t, cmdSrvRegclass(t, target, "workflow_template"))
+}
 
-			assert.Equal(t, 0, res.exitCode, "stderr: %s", res.stderr)
-			assert.NotContains(t, res.stderr, "migrate error")
-			assert.NotContains(t, res.stderr, "init error")
-			assert.True(t, cmdSrvRegclass(t, target, "wf_definition_migrations"))
-			assert.True(t, cmdSrvRegclass(t, target, "workflow_template"))
-		})
-	}
+func TestMain_MigrateMode_WithOnlyTheAppDatabase_RefusesAndLeavesItEmpty(t *testing.T) {
+	superDSN := cmdSrvSuperDSN(t)
+	target := cmdSrvEmptyDatabase(t, superDSN)
+
+	res := cmdSrvRunMain(t, "migrate", map[string]string{
+		"DATABASE_URL": target,
+		"APP_ENV":      "dev",
+		"LOG_FILE":     filepath.Join(t.TempDir(), "app.log"),
+	})
+
+	assert.NotEqual(t, 0, res.exitCode)
+	assert.Contains(t, res.stderr, "MIGRATION_DATABASE_URL is required")
+	assert.False(t, cmdSrvRegclass(t, target, "wf_definition_migrations"))
 }
 
 func cmdSrvRolePool(t *testing.T, superDSN string, bypassRLS bool) *pgcommon.Pool {

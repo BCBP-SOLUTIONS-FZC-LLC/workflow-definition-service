@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon/v2/pkg/pgcommon"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/domain"
 )
@@ -75,14 +73,8 @@ func asRetryExhausted(err error) error {
 }
 
 func isUnavailable(err error) bool {
-	var dialErr *pgconn.ConnectError
-	var netErr net.Error
-	return pgcommon.IsConnectionException(err) ||
-		pgcommon.IsInsufficientResources(err) ||
-		pgcommon.IsOperatorIntervention(err) ||
+	return pgcommon.IsUnavailable(err) ||
 		pgcommon.IsQueryCanceled(err) ||
-		pgcommon.IsPoolClosed(err) ||
 		errors.Is(err, context.Canceled) ||
-		errors.As(err, &dialErr) ||
-		errors.As(err, &netErr)
+		errors.Is(err, context.DeadlineExceeded)
 }

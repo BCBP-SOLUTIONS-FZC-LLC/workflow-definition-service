@@ -100,7 +100,7 @@ make tools
 # 3. Configure environment and install the local pre-commit hook
 make setup
 
-# 4. Start local infra (PostgreSQL 18 + Valkey 8)
+# 4. Start local infra (PostgreSQL 18 + Valkey 9)
 make docker-up
 
 # 5. Apply schema migrations — the server does NOT migrate at boot
@@ -147,7 +147,7 @@ ORG_MEMBERSHIP_BASE_URL=http://localhost:8081 CATALOG_ADMIN_BASE_URL=http://loca
   go run ./cmd/server &
 
 # 4. Run the smoke test
-./scripts/smoke-test.sh
+.github/scripts/smoke-test.sh
 ```
 
 The stub binaries expose a runtime control plane to toggle their responses:
@@ -201,7 +201,7 @@ make help
 | `make cover-html` | Open HTML coverage report |
 | `make cover-check` | Fail if coverage < 95% (postgres adapter + generated pkgs excluded) |
 | `make helm-check` | Lint the chart, render it with production settings, and require a prod render with no service addresses to fail |
-| `make contract-check` / `make contract-breaking` | Compare the checked-in copies of Execution's internal contracts with their source and fail on a breaking change to this service's own specs |
+| `make contract-check` / `make contract-breaking` | Compare the checked-in copies of Execution's internal contracts with their source, and report (never fail on) the breaking changes to this service's own specs |
 | `make design-sync-check` / `make design-sync-check-test` | Fail when a document kept both here and in the design repository differs (`DESIGN_DIR` reads a local checkout, otherwise `GH_TOKEN` reads `Haroon-BCBP/design`); the test runs the script against throwaway directories |
 | `make fmt-check` / `make lint` / `make arch-lint` | Formatting, lint, and Clean Architecture import-direction checks (read-only) |
 | `make fix` | Auto-fix formatting and lint issues |
@@ -357,38 +357,41 @@ tenantID, userID, ok := mustCtx(c) // reads the identity RequireIdentity stored
 
 **Optimistic concurrency on draft update.** `PUT /api/v1/workflows/:id/draft` accepts a `record_version` (the token returned on `GET /draft` and version responses). The token is required, in the `record_version` body field or an `If-Match` header (the header wins); a request with neither is `400 BAD_REQUEST`. A stale value yields `409 DRAFT_CONCURRENCY` carrying `current_record_version`. `record_version` is bumped by the DB on every real change. The `PUT /draft`, `POST /workflows`, and clone responses include a `message` field; create/clone also echo the new identifiers.
 
-**Error format (RFC-9457):**
+**Error format.** Every error is platform-gincommon's shared RFC 9457 problem (`application/problem+json`):
 
 ```json
 {
-  "type": "https://api.workflow.platform/errors/conflict",
+  "type": "https://errors.company.com/definition/draft-already-exists",
   "title": "Draft Already Exists",
   "status": 409,
   "detail": "draft already exists",
   "instance": "/api/v1/workflows/abc/draft",
-  "code": "DRAFT_ALREADY_EXISTS",
-  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
-  "request_id": "7d1c5c0e-6a52-4a39-9f0a-2f6f0b0c1a11"
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "errorCode": "DRAFT_ALREADY_EXISTS",
+  "tenantId": "11111111-1111-4111-8111-111111111111",
+  "timestamp": "2026-12-02T09:30:00Z"
 }
 ```
 
-`type` is chosen by the HTTP status (a 409 is always `.../conflict`); `code` is the stable machine-readable value. `trace_id` and `request_id` match the `X-Trace-ID` and `X-Request-ID` response headers. A stale draft save also carries `current_record_version`. The shared HTTP library writes a recovered panic (`500`), its own identity refusals (`401`) and the event ingest's deadline answer (`503 REQUEST_TIMEOUT`) in its RFC 9457 format, which has `errorCode`, `traceId`, `tenantId` and `timestamp` in place of `code`, `trace_id` and `request_id`. A planned release moves this service's own problems to the library's member names, together with the Execution Service, and its callers are told before it merges. Public request bodies are strict: an unknown field is a `400 BAD_REQUEST` that names the field in `invalid_params`, and so is a second JSON value after the first.
+- `errorCode` is the stable machine-readable value; branch on it, never on `detail`. The codes and titles are constants in `internal/adapter/inbound/http/handler/codes.go`.
+- Codes the library defines (`BAD_REQUEST`, `VALIDATION_FAILED`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ROUTE_NOT_FOUND`, `METHOD_NOT_ALLOWED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `INTERNAL_ERROR`) use `https://errors.company.com/platform/<slug>`; this service's own use `https://errors.company.com/definition/<slug>`.
+- `traceId` correlates logs and traces; the request id is the `X-Request-ID` response header only. A `500` has no `detail`.
+- A request body that is empty, is not JSON, has data after its JSON value, has an unknown field or breaks a field rule is `400 VALIDATION_FAILED`, with each field in `validationErrors` (`{field, message}`) and the library's fixed messages. Public request bodies are strict.
+- A stale draft save carries `current_record_version`; a plan quota refusal carries `plan_code`, `limit` and `current_count`; a module archive refused for its uses carries `uses`.
+- The `ProblemDetails` and `ValidationError` schemas of both OpenAPI documents are platform-gincommon's own copy; a contract test fails when they differ.
 
-Validation errors include an `invalid_params` array:
+A BPMN validation failure names each element in `validationErrors`, with its validation code in `code`:
 
 ```json
 {
-  "type": "https://api.workflow.platform/errors/validation-failed",
+  "type": "https://errors.company.com/definition/bpmn-validation-failed",
   "title": "BPMN Validation Failed",
   "status": 422,
   "detail": "BPMN semantic or structural validation failed.",
   "instance": "/api/v1/workflows/abc/versions/xyz/publish",
-  "code": "BPMN_VALIDATION_FAILED",
-  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
-  "request_id": "7d1c5c0e-6a52-4a39-9f0a-2f6f0b0c1a11",
-  "invalid_params": [
-    { "name": "Task_1", "reason": "Cycle detected at task node", "code": "CYCLE_DETECTED" }
-  ]
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "errorCode": "BPMN_VALIDATION_FAILED",
+  "validationErrors": [{ "field": "Task_1", "message": "Cycle detected at task node", "code": "CYCLE_DETECTED" }]
 }
 ```
 
@@ -396,9 +399,11 @@ Validation errors include an `invalid_params` array:
 
 | Code | HTTP | Trigger |
 | --- | --- | --- |
-| `BAD_REQUEST` | 400 | Malformed request body/params, an unknown field or a trailing JSON value, a missing draft lock token, or an invalid UUID path param |
+| `VALIDATION_FAILED` | 400 | A request body that cannot be bound: empty, not JSON, a trailing JSON value, an unknown field, or a field that breaks its rule |
+| `BAD_REQUEST` | 400 | A missing draft lock token, or an invalid path or query value |
 | `INVALID_BPMN_XML` | 400 | The BPMN document cannot be parsed — bad XML, forbidden `DOCTYPE`/entity, or the XML-bomb token cap. (Forbidden constructs also emit an internal security log; the client response is identical.) |
 | `NOT_FOUND` | 404 | Workflow or version not found, or RLS boundary breached |
+| `ROUTE_NOT_FOUND` | 404 | No route serves the path (an encoded slash included); written by the library |
 | `DRAFT_NOT_FOUND` | 404 | No active draft exists for the workflow |
 | `METHOD_NOT_ALLOWED` | 405 | The path exists but not for this method; the `Allow` header lists the methods it serves |
 | `NO_ACTIVE_VERSION` | 409 | Workflow has no published active version |
@@ -416,13 +421,13 @@ Validation errors include an `invalid_params` array:
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Request carries a body whose `Content-Type` is not `application/json` |
 | `PLAN_QUOTA_EXCEEDED` | 403 | Tenant has reached the maximum number of workflow templates for their plan |
 | `ASSIGNEE_INELIGIBLE` | 422 | A default assignee no longer has the required department/role membership |
-| `BPMN_VALIDATION_FAILED` | 422 | BPMN structural or semantic validation failed; see `invalid_params` |
+| `BPMN_VALIDATION_FAILED` | 422 | BPMN structural or semantic validation failed; see `validationErrors` and its `code` |
 | `INVALID_INPUT` | 422 (400 for page and limit ranges and for connector credential and alias input) | A request field exceeds its maximum length, a page or limit is out of range, or a connector credential or alias field is invalid |
 | `UPSTREAM_UNAVAILABLE` | 503 | A dependency is unavailable (the database, Valkey, OpenBao, the Execution Service, Org & Membership, the plan catalog or Entitlements), or a call was cut short by the 30-second request deadline |
 | `EVENT_DECODE_FAILED` | 502 | An internal event could not be decoded (internal event route only) |
 | `INTERNAL_ERROR` | 500 | Unexpected server error |
 
-**BPMN status split:** a document that **cannot be parsed** returns **400 `INVALID_BPMN_XML`**; a document that parses but **fails validation** (structural/semantic, including `MISSING_NAMESPACE` and `REJECTED_ELEMENT`) returns **422 `BPMN_VALIDATION_FAILED`** with per-node `invalid_params`. Forbidden `DOCTYPE`/entity or XML-bomb input returns the **same** generic `400 INVALID_BPMN_XML` (so a probe is not confirmed) and is additionally recorded in an internal security log.
+**BPMN status split:** a document that **cannot be parsed** returns **400 `INVALID_BPMN_XML`**; a document that parses but **fails validation** (structural/semantic, including `MISSING_NAMESPACE` and `REJECTED_ELEMENT`) returns **422 `BPMN_VALIDATION_FAILED`** with per-element `validationErrors` carrying each code. Forbidden `DOCTYPE`/entity or XML-bomb input returns the **same** generic `400 INVALID_BPMN_XML` (so a probe is not confirmed) and is additionally recorded in an internal security log.
 
 ### Internal API
 
@@ -441,7 +446,7 @@ curl -s -H "x-user-id: iam-system" -H "x-tenant-roles: iam-system" \
 
 This service calls the Execution Service's internal API the same way, sending the same identity headers plus `x-tenant-id`: its active-instances read guards archive, and its pause-tasks call follows a membership revocation. A byte-identical copy of the Execution Service's spec lives in `api/contracts/`, and the client's tests hold every request to it.
 
-**Contract gates.** `make contract-breaking` refuses a breaking change to `api/internal-openapi.yaml` against `origin/main` (oasdiff; part of `make check`). `make contract-check` refuses a copy in `api/contracts/` that differs from its source: the Execution Service's branch named like the branch under test if it has one, otherwise its `main` (`CONTRACT_SRC_REF` picks another ref, `CONTRACT_SRC_DIR=../execution_service` reads a local checkout). Both run in CI.
+**Contract checks.** `make contract-breaking` lists every breaking change to `api/internal-openapi.yaml` and `docs/swagger/openapi.yaml` against `origin/main` (oasdiff; part of `make check`) as a warning to announce to callers, and never fails on one. `make contract-check` refuses a copy in `api/contracts/` that differs from its source: the Execution Service's branch named like the branch under test if it has one, otherwise its `main` (`CONTRACT_SRC_REF` picks another ref, `CONTRACT_SRC_DIR=../execution_service` reads a local checkout). Both run in CI.
 
 ---
 
@@ -587,9 +592,9 @@ See [ARCHITECTURE.md § BPMN Compiler](ARCHITECTURE.md#bpmn-compiler) for the fu
 | Language | Go 1.26 |
 | HTTP | Gin + `platform-gincommon` (OTel, Prometheus, Zap, auth) |
 | Database | PostgreSQL 18 · pgx/v5 · sqlc · golang-migrate · `platform-pgcommon` (pool & RLS) |
-| Cache / locks | Valkey 8 · go-redis/v9 |
+| Cache / locks | Valkey 9 · go-redis/v9 |
 | Events | None published, no outbox. Inbound: HTTP `POST /api/v1/internal/events` from the shared workflow-events consumer |
-| Contracts | OpenAPI 3 · kin-openapi (tests) · oasdiff (breaking-change gate) |
+| Contracts | OpenAPI 3 · kin-openapi (tests) · oasdiff (breaking-change report) |
 | Observability | OTel traces · Prometheus metrics · Zap structured logs |
 | Testing | GoMock · race detector · `testcontainers-go` (integration) |
 
@@ -605,7 +610,7 @@ See [ARCHITECTURE.md § BPMN Compiler](ARCHITECTURE.md#bpmn-compiler) for the fu
 | `test/integration/`, `test/e2e/` | DB integration and service lifecycle tests against a real PostgreSQL container | `make test-integration` |
 | Execution's `test/compat/` | This service's binary against the Execution Service's real API, worker and connector worker, with IAM events delivered through the Workflow-Events Consumer | `make -C <execution checkout> test-compat DEFINITION_SERVICE_DIR=$PWD EVENT_CONSUMER_DIR=<consumer checkout>` |
 
-Two black-box checks run against a real stack. `make blackbox` starts it (`scripts/blackbox-stack.sh up`: Postgres and Valkey from the compose file, the three stubs under `cmd/stub/` and the service), runs both checks and stops it, in about 25 seconds; the last steps of the `test` job of the CI test workflow run it. `make blackbox-up` and `make blackbox-down` start and stop the stack on their own.
+Two black-box checks run against a real stack. `make blackbox` starts it (`.github/scripts/blackbox-stack.sh up`: Postgres and Valkey from the compose file, the three stubs under `cmd/stub/` and the service), runs both checks and stops it, in about 25 seconds; the last steps of the `test` job of the CI test workflow run it. `make blackbox-up` and `make blackbox-down` start and stop the stack on their own.
 
 | Directory | What | Command |
 | --------- | ---- | ------- |

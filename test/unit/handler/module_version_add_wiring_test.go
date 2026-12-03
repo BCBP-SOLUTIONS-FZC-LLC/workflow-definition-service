@@ -97,7 +97,7 @@ func addModuleVersionWiringRawPost(raw string) *http.Request {
 
 func addModuleVersionWiringParams(t *testing.T, prob map[string]any) []map[string]any {
 	t.Helper()
-	raw, ok := prob["invalid_params"].([]any)
+	raw, ok := prob["validationErrors"].([]any)
 	require.True(t, ok, "problem body carries invalid_params: %v", prob)
 	out := make([]map[string]any, len(raw))
 	for i, p := range raw {
@@ -120,24 +120,28 @@ func TestAddModuleVersion_RejectedRequest_Returns400AndAddsNothing(t *testing.T)
 	cases := []struct {
 		name       string
 		request    *http.Request
+		wantCode   string
 		wantDetail string
 		wantParam  map[string]any
 	}{
 		{
 			name:       "module id is not a UUID",
 			request:    adminReq(http.MethodPost, "/api/v1/modules/not-a-uuid/versions", nil),
+			wantCode:   "BAD_REQUEST",
 			wantDetail: "invalid id: not a valid UUID",
 		},
 		{
 			name:       "data after the JSON value",
 			request:    addModuleVersionWiringRawPost(`{"bpmn_xml":"<a/>"} {"bpmn_xml":"<b/>"}`),
-			wantDetail: "request body is not valid JSON",
+			wantCode:   "VALIDATION_FAILED",
+			wantDetail: "The request body has data after the JSON value.",
 		},
 		{
 			name:       "bpmn_xml of the wrong JSON type",
 			request:    addModuleVersionWiringPost(map[string]any{"bpmn_xml": 42}),
-			wantDetail: "request body has a field of the wrong type",
-			wantParam:  map[string]any{"name": "bpmn_xml", "reason": "has the wrong type"},
+			wantCode:   "VALIDATION_FAILED",
+			wantDetail: "",
+			wantParam:  map[string]any{"field": "bpmn_xml", "message": "must be a string"},
 		},
 	}
 	for _, tc := range cases {
@@ -158,13 +162,14 @@ func TestAddModuleVersion_RejectedRequest_Returns400AndAddsNothing(t *testing.T)
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
+			assert.Equal(t, wantProblemType(tc.wantCode), prob["type"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 			if tc.wantParam != nil {
 				params := addModuleVersionWiringParams(t, prob)
 				require.Len(t, params, 1)
-				assert.Equal(t, tc.wantParam["name"], params[0]["name"])
-				assert.Equal(t, tc.wantParam["reason"], params[0]["reason"])
+				assert.Equal(t, tc.wantParam["field"], params[0]["field"])
+				assert.Equal(t, tc.wantParam["message"], params[0]["message"])
 			}
 			assert.Zero(t, added, "a rejected request must not reach the service")
 		})
@@ -185,7 +190,7 @@ func TestAddModuleVersion_EmptyBpmnXml_IsRejectedAndNotReplacedByTheActiveVersio
 	rec := do(w.router, addModuleVersionWiringPost(map[string]any{"bpmn_xml": ""}))
 
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Equal(t, "BAD_REQUEST", decodeProblem(t, rec)["code"])
+	assert.Equal(t, "BAD_REQUEST", decodeProblem(t, rec)["errorCode"])
 }
 
 func TestAddModuleVersion_CallToAnUnresolvableModule_Returns422AndAddsNothing(t *testing.T) {
@@ -199,12 +204,12 @@ func TestAddModuleVersion_CallToAnUnresolvableModule_Returns422AndAddsNothing(t 
 
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	prob := decodeProblem(t, rec)
-	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["code"])
+	assert.Equal(t, "BPMN_VALIDATION_FAILED", prob["errorCode"])
 	params := addModuleVersionWiringParams(t, prob)
 	require.Len(t, params, 1)
-	assert.Equal(t, "Call_Missing", params[0]["name"])
-	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", params[0]["code"])
-	assert.Contains(t, params[0]["reason"], "Process_Missing")
+	assert.Equal(t, "Call_Missing", params[0]["field"])
+	assert.Equal(t, "UNRESOLVED_CALLED_ELEMENT", findingsOf(t, prob)[0]["code"])
+	assert.Contains(t, params[0]["message"], "Process_Missing")
 }
 
 func TestAddModuleVersion_OnlyWarningsFound_Returns201AndStoresTheDraft(t *testing.T) {
@@ -299,7 +304,7 @@ func TestAddModuleVersion_ResolutionOrBundlingFails_ReturnsTheMatchingErrorAndAd
 			rec := do(w.router, addModuleVersionWiringPost(map[string]any{"bpmn_xml": "<x/>"}))
 
 			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
-			assert.Equal(t, tc.wantCode, decodeProblem(t, rec)["code"])
+			assert.Equal(t, tc.wantCode, decodeProblem(t, rec)["errorCode"])
 			assert.NotContains(t, rec.Body.String(), leaked, "the internal error text is not sent to the caller")
 			assert.NotContains(t, rec.Body.String(), "connection refused")
 		})

@@ -70,7 +70,7 @@ func TestDiscardDraft_UnclassifiedServiceError_Returns500(t *testing.T) {
 
 			require.Equal(t, http.StatusInternalServerError, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
 			assert.NotContains(t, w.Body.String(), "unexpected column type")
 		})
 	}

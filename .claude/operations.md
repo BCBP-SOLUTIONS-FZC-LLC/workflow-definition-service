@@ -11,11 +11,11 @@ metadata:
 
 | Module | Version | Notes |
 |---|---|---|
-| `platform-events/v2` | v2.2.1 | Only the envelope type is used (the inbound handler decodes it); the publisher, outbox runner and consumer are not. Events v2 requires pgcommon v2. |
-| `platform-gincommon/v2` | v2.3.0 | Owns logs, metrics and traces. `Config.Domain` (`workflow`) and `Config.Environment` (`APP_ENV`: `local`, `dev`, `test`, `staging` or `prod`) are required. `InitTracingWithConfig` runs before `ObservabilityMiddlewares`, which fixes the metrics identity every other collector reads. Service metrics are built with `gincommon.NewCounterVec`, `NewCounter` and `NewHistogramVec` and are named `workflow_definition_service_<metric>`. |
-| `platform-pgcommon/v2` | v2.0.2 | `port.Transactor` exposes `RunInTxWithRetry` (SERIALIZABLE + 40001/40P01 retry). `pgmetrics.InitWithIdentity` runs before `NewPool`, with the identity gincommon resolved; `Config.Tracer` is `gincommon.NewSpanTracer`. `Config.Logger` and `migrate.Runner.Logger` take the public `pkg/domain.Logger`, which `cmd/server/pglogger.go` adapts from `port.Logger`. |
+| `platform-events/v2` | v2.4.0 | Only the envelope type is used (the inbound handler decodes it); the publisher, outbox runner and consumer are not. Events v2 requires pgcommon v2. |
+| `platform-gincommon/v2` | v2.8.0 | Owns logs, metrics and traces. `Config.Domain` (`workflow`) and `Config.Environment` (`APP_ENV`: `local`, `dev`, `test`, `staging` or `prod`) are required. `InitTracingWithConfig` runs before `ObservabilityMiddlewares`, which fixes the metrics identity every other collector reads. Service metrics are built with `gincommon.NewCounterVec`, `NewCounter` and `NewHistogramVec` and are named `workflow_definition_service_<metric>`. |
+| `platform-pgcommon/v2` | v2.1.0 | `port.Transactor` exposes `RunInTxWithRetry` (SERIALIZABLE + 40001/40P01 retry). `pgmetrics.InitWithIdentity` runs before `NewPool`, with the identity gincommon resolved; `Config.Tracer` is `gincommon.NewSpanTracer`. `Config.Logger` and `migrate.Runner.Logger` take the public `pkg/domain.Logger`, which `cmd/server/pglogger.go` adapts from `port.Logger`. |
 | `workflow-models/v2` | v2.1.1 | `pkg/dsl` types are field-for-field identical to the deleted `internal/core/domain/compiled_plan.go`; `pkg/enums` holds the shared `StageType*` constants. `CompiledCollaboration.SchemaVersion` (since v1.1.0) feeds Execution's DSL-compatibility layer; `CompileForPublish` stamps it on every published plan. `CallPlanStep` and `ExpandCalls` (since v1.3.0-rc.1) carry and expand library calls; every boundary sets exactly one of `TargetDept` and `Terminates`, and `Assignees` keys may be call paths (rc.2). `dsl.NodeKey`, `StageDef.CreatesHumanTask` and `StageDef.Name` (rc.3) give node keys, the human-task rule and task names, shared with Execution. `ExclusiveBranch.Steps` (v1.4.0-rc.1) carries an exclusive branch's work. Since v1.4.0-rc.2 there is no `call_pool` step, `messages`, `ignored` or department `ignore`, and the allowed element list admits the diagram-only elements modelers draw. `pkg/dsl/dsltest` holds the goldens `TestGolden` writes, and a golden change means a new tag before this repo can build against it. `ExpandCalls` refuses a zero budget (`ErrNoStageBudget`); every call passes `domain.MaxPlanStages`, and `enums.AllowedBPMNElements()` is a function. |
-| `workflow-connectors/v2` | v2.3.0 | Only `pkg/registry` (the connector catalogue) is imported; `pkg/connectors` is never imported. |
+| `workflow-connectors/v2` | v2.4.0 | Only `pkg/registry` (the connector catalogue) is imported; `pkg/connectors` is never imported. |
 
 Fetch / upgrade:
 ```bash
@@ -31,7 +31,7 @@ Never add a `replace` directive pointing to `./platform-libs/` — that director
 | Workflow | Trigger | Jobs |
 |---|---|---|
 | `ci.yml` | push/PR to main | generate → (validate-quality, validate-test, lint-dockerfile → build-image-cache, trivy, smoke) parallel → GHCR push (`sha-<short>`/branch tags) + Cosign sign (push only) → PR summary comment (PR only) |
-| `validate-quality.yml` | reusable (called by `ci.yml` and `release.yml`) | a `contracts` job (chart render, alert rule tests, breaking-change gate, contract copy check), then, from the caller's `generate` artifact: fmt, tidy, vet, lint, metrics-lint, govulncheck, Dockerfile pin check |
+| `validate-quality.yml` | reusable (called by `ci.yml` and `release.yml`) | one `quality` job, from the caller's `generate` artifact: fmt, tidy, vet, lint, platform guards, metrics-lint, chart render, alert rule tests, the breaking-change report (warnings only), contract copy check, govulncheck, Dockerfile pin check |
 | `validate-test.yml` | reusable (called by `ci.yml` and `release.yml`) | downloads caller's `generate` artifact; arch-lint, unit + integration tests (testcontainers) with merged coverage (95% global + per-package floors) |
 | `release.yml` | push `v*` tags | changelog-gate (a CHANGELOG entry for the tag) → generate → validate-quality + validate-test → build (binary) → docker (semver-tagged image + Cosign sign) → gh release |
 | `changelog-check.yml` | PR touching `internal/`, `api/`, `cmd/` | fails unless `CHANGELOG.md` was also updated |
@@ -53,7 +53,7 @@ Branch protection required checks come from **two active GitHub rulesets** that 
 
 `validate-test.yml`'s `test` job runs real integration tests (testcontainers) in the same job as unit tests — no separate `Iint` job, matching iam's structure. Docker is available on `ubuntu-latest`.
 
-Coverage is **merged** across suites: `make test` writes `.coverage/unit.out`, `make test-integration` writes `.coverage/integration.out`, `make merge-coverage` combines them (max-count-per-block, via `scripts/merge_coverage.py`) into `.coverage/coverage.out` — the single profile `cover-check-pkg` and the global **95%** gate (`coverage-gate.sh`) both read. `make test-ci` runs all three steps; `make check` and CI both call it. Generated packages (`postgres/db`, `mocks`) and the postgres repo adapter (`postgres/`) are excluded from coverage entirely (not just from one suite's gate).
+Coverage is **merged** across suites: `make test` writes `.coverage/unit.out`, `make test-integration` writes `.coverage/integration.out`, `make merge-coverage` combines them (max-count-per-block, via `.github/scripts/merge_coverage.py`) into `.coverage/coverage.out` — the single profile `cover-check-pkg` and the global **95%** gate (`coverage-gate.sh`) both read. `make test-ci` runs all three steps; `make check` and CI both call it. Generated packages (`postgres/db`, `mocks`) and the postgres repo adapter (`postgres/`) are excluded from coverage entirely (not just from one suite's gate).
 
 ## Prometheus Metrics
 

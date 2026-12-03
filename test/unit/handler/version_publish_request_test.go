@@ -124,7 +124,7 @@ func TestPublishVersion_ModuleLookupFailure_MapsByCause(t *testing.T) {
 
 			require.Equal(t, tc.wantCode, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantType, prob["code"])
+			assert.Equal(t, tc.wantType, prob["errorCode"])
 			assert.NotContains(t, w.Body.String(), "Process_Review", "the cause is logged, not returned")
 			assert.NotContains(t, w.Body.String(), "unexpected column")
 		})

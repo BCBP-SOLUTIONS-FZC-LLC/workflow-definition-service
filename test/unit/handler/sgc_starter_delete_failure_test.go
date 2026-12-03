@@ -73,9 +73,9 @@ func TestDeleteStarter_UnclassifiedDeleteError_Returns500WithGenericBodyAndLogsT
 
 			require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "INTERNAL_ERROR", prob["code"])
+			assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
 			assert.EqualValues(t, http.StatusInternalServerError, prob["status"])
-			assert.Equal(t, "an unexpected error occurred", prob["detail"])
+			assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 			assert.NotContains(t, prob, "starter_id")
 			assert.NotContains(t, prob, "message")
 			assert.NotContains(t, w.Body.String(), "deadlock")
@@ -86,15 +86,8 @@ func TestDeleteStarter_UnclassifiedDeleteError_Returns500WithGenericBodyAndLogsT
 			assert.Equal(t, []uuid.UUID{testTenantID}, deletedTenants)
 			assert.Equal(t, []uuid.UUID{testWFID}, deletedIDs)
 
-			require.Len(t, log.errors, 1)
-			line := log.errors[0]
-			assert.Equal(t, "request failed", line.msg)
-			assert.Equal(t, http.StatusInternalServerError, line.fields["status"])
-			assert.Equal(t, "INTERNAL_ERROR", line.fields["code"])
-			assert.Equal(t, testTenantID.String(), line.fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), line.fields["user_id"])
-			assert.Equal(t, "/api/v1/starters/"+testWFID.String(), line.fields["path"])
-			assert.Contains(t, line.fields["error"], "deadlock")
+			requireOneAttachedCause(t, w, tc.delErr.Error())
+			requireOneAttachedCause(t, w, "deadlock")
 		})
 	}
 }

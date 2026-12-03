@@ -265,6 +265,7 @@ func TestModuleService_Create_OpenLaneModuleWithoutDefaultUsers(t *testing.T) {
 	svc, m := newLibraryModuleService(ctrl)
 	tenantID := uuid.New()
 	passthrough(m.tx)
+	m.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Open").Return(nil)
 	m.modules.EXPECT().ProcessIDInUse(gomock.Any(), &tenantID, "Process_Open").Return(false, nil)
 	var created *domain.Module
 	m.modules.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, mod *domain.Module) error {
@@ -286,6 +287,7 @@ func TestModuleService_Create_ProcessIDInUseIsAConflict(t *testing.T) {
 	svc, m := newLibraryModuleService(ctrl)
 	tenantID := uuid.New()
 	passthrough(m.tx)
+	m.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Open").Return(nil)
 	m.modules.EXPECT().ProcessIDInUse(gomock.Any(), &tenantID, "Process_Open").Return(true, nil)
 
 	_, _, err := svc.Create(context.Background(), tenantID, uuid.New(), service.CreateModuleReq{Name: "Open", BPMNXML: openLaneModule})
@@ -429,6 +431,7 @@ func TestModuleService_Create_ACallBackToAnEarlierPinnedVersionOfItselfIsNotACyc
 		{"Process_Review", 1}: libraryVersion(uuid.New(), "Process_Review", 1, withoutUsers(libraryCheckBPMN)),
 	})
 	passthrough(m.tx)
+	m.modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 	m.modules.EXPECT().ProcessIDInUse(gomock.Any(), &tenantID, "Process_Review").Return(false, nil)
 	m.modules.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
 	m.versions.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)

@@ -72,6 +72,7 @@ type ModuleRepository interface {
 	GetByID(ctx context.Context, callerTenantID, id uuid.UUID) (*domain.Module, error)
 	List(ctx context.Context, callerTenantID uuid.UUID, filter ModuleFilter) ([]*domain.Module, int64, error)
 	UpdateActiveVersion(ctx context.Context, moduleID uuid.UUID, versionID *uuid.UUID) error
+	LockProcessID(ctx context.Context, processID string) error
 	ProcessIDInUse(ctx context.Context, callerTenantID *uuid.UUID, processID string) (bool, error)
 }
 

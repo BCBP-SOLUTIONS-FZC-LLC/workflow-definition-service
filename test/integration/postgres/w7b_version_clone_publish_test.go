@@ -45,7 +45,7 @@ func (w7bRefusingVersionCreate) Create(context.Context, *domain.WorkflowVersion)
 }
 
 type w7bResponse struct {
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	Type          string `json:"type"`
 	VersionNumber *int32 `json:"version_number"`
 	WorkflowID    string `json:"workflow_id"`
@@ -127,7 +127,7 @@ func TestCloneVersionHTTP_FailuresAgainstARealDatabase_AreMappedAndLeaveNoRows(t
 
 		require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 		assert.Equal(t, "DUPLICATE_TEMPLATE_KEY", resp.Code)
-		assert.Equal(t, "https://api.workflow.platform/errors/conflict", resp.Type)
+		assert.Equal(t, "https://errors.company.com/definition/duplicate-template-key", resp.Type)
 		assert.EqualValues(t, 2, w7bWorkflowCount(t, superPool, tenantID), "no workflow row was added")
 		stillTaken, err := postgres.NewWorkflowRepo(superPool).GetByTemplateKey(ctx, tenantID, "w7b-dup-taken")
 		require.NoError(t, err)
@@ -187,7 +187,7 @@ func TestCloneVersionHTTP_FailuresAgainstARealDatabase_AreMappedAndLeaveNoRows(t
 
 		require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 		assert.Equal(t, "NOT_FOUND", resp.Code)
-		assert.Equal(t, "https://api.workflow.platform/errors/not-found", resp.Type)
+		assert.Equal(t, "https://errors.company.com/platform/not-found", resp.Type)
 		assert.EqualValues(t, 1, w7bWorkflowCount(t, superPool, tenantID))
 	})
 

@@ -28,8 +28,8 @@ import (
 
 const (
 	w9bValidatePath = "/api/v1/workflows/validate"
-	w9bTypeInternal = "https://api.workflow.platform/errors/internal-error"
-	w9bTypeUnavail  = "https://api.workflow.platform/errors/service-unavailable"
+	w9bTypeInternal = "https://errors.company.com/platform/internal-error"
+	w9bTypeUnavail  = "https://errors.company.com/definition/upstream-unavailable"
 )
 
 type w9bCallSpec struct {
@@ -321,15 +321,11 @@ func TestValidateBPMN_ModuleLookupFindsDatabaseUnavailable_Returns503WithoutRetr
 
 			rec := do(wire.router, w9bValidateReq("<main/>"))
 
-			prob := w8cAssertProblem(t, rec, http.StatusServiceUnavailable, w9bTypeUnavail, "UPSTREAM_UNAVAILABLE",
+			prob := w8cAssertProblem(t, rec, http.StatusServiceUnavailable, wantProblemType("UPSTREAM_UNAVAILABLE"), "UPSTREAM_UNAVAILABLE",
 				"an upstream dependency is temporarily unavailable", w9bValidatePath)
 			assert.NotContains(t, prob, "is_valid", "an outage is a problem, not a validation answer")
 			assert.NotContains(t, rec.Body.String(), "connection refused", "the cause stays out of the body")
-			logged := wire.log.errorLines("request failed")
-			require.Len(t, logged, 1)
-			assert.EqualValues(t, http.StatusServiceUnavailable, logged[0].fields["status"])
-			assert.Equal(t, "UPSTREAM_UNAVAILABLE", logged[0].fields["code"])
-			assert.Equal(t, testTenantID.String(), logged[0].fields["tenant_id"])
+			requireOneAttachedCause(t, rec, "connection refused")
 		})
 	}
 }
@@ -367,17 +363,11 @@ func TestValidateBPMN_FailureBehindTheRequest_Returns500WithoutLeakingTheCause(t
 
 			rec := do(wire.router, w9bValidateReq("<main/>"))
 
-			prob := w8cAssertProblem(t, rec, http.StatusInternalServerError, w9bTypeInternal, "INTERNAL_ERROR",
-				"an unexpected error occurred", w9bValidatePath)
+			prob := w8cAssertProblem(t, rec, http.StatusInternalServerError, wantProblemType("INTERNAL_ERROR"), "INTERNAL_ERROR",
+				"", w9bValidatePath)
 			assert.NotContains(t, prob, "is_valid")
 			assert.NotContains(t, rec.Body.String(), leaked, "the raw error text is not sent to the caller")
-			logged := wire.log.errorLines("request failed")
-			require.Len(t, logged, 1)
-			assert.EqualValues(t, http.StatusInternalServerError, logged[0].fields["status"])
-			assert.Equal(t, "INTERNAL_ERROR", logged[0].fields["code"])
-			assert.Equal(t, testTenantID.String(), logged[0].fields["tenant_id"])
-			assert.Equal(t, w9bValidatePath, logged[0].fields["path"])
-			assert.Contains(t, logged[0].fields["error"], leaked, "the cause is logged for the operator")
+			requireOneAttachedCause(t, rec, leaked)
 		})
 	}
 }

@@ -70,7 +70,7 @@ func (h *Handler) GetVersionNodes(c *gin.Context) {
 	}
 	n, err := h.versions.Nodes(c.Request.Context(), tenantID, workflowID, versionID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, toVersionNodesResp(n))
@@ -139,7 +139,7 @@ func (h *Handler) GetModuleContract(c *gin.Context) {
 	}
 	m, err := h.modules.Contract(c.Request.Context(), tenantID, moduleID, versionID)
 	if err != nil {
-		errResponse(c, h.log, err)
+		errResponse(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, toModuleContractResp(m))

@@ -223,8 +223,8 @@ func TestPublishVersion_EmptyBodyOnADraftThatDivergesFromTheActiveVersion_Return
 
 	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "STRUCTURAL_DIVERGENCE", prob["code"])
-	assert.Equal(t, "https://api.workflow.platform/errors/conflict", prob["type"])
+	assert.Equal(t, "STRUCTURAL_DIVERGENCE", prob["errorCode"])
+	assert.Equal(t, wantProblemType("STRUCTURAL_DIVERGENCE"), prob["type"])
 	assert.Equal(t, "Structural Divergence", prob["title"])
 	assert.EqualValues(t, http.StatusConflict, prob["status"])
 	assert.Equal(t, "structural divergence detected", prob["detail"])

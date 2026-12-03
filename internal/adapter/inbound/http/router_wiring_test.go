@@ -119,7 +119,7 @@ func TestInternalRoutes_PlainTextBodyOnAliasWrite_IsDecidedByTheHandlerBind(t *t
 	}{
 		{
 			name: "not json is a bind failure", body: "alias=billing",
-			wantStatus: http.StatusBadRequest, wantInBody: `"code":"BAD_REQUEST"`, wantWritten: 0,
+			wantStatus: http.StatusBadRequest, wantInBody: `"errorCode":"VALIDATION_FAILED"`, wantWritten: 0,
 		},
 		{
 			name:       "valid json is accepted despite the content type",

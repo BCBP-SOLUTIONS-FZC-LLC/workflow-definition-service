@@ -239,8 +239,8 @@ func TestInternalEvents_TenantEventWithATenantIDThatIsNotAUUID_400BadRequest(t *
 
 				require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 				prob := decodeProblem(t, w)
-				assert.Equal(t, "https://api.workflow.platform/errors/bad-request", prob["type"])
-				assert.Equal(t, "BAD_REQUEST", prob["code"])
+				assert.Equal(t, wantProblemType("BAD_REQUEST"), prob["type"])
+				assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 				assert.Equal(t, "invalid tenant_id", prob["detail"])
 				assert.Empty(t, off.recorded)
 				assert.Empty(t, off.returned)

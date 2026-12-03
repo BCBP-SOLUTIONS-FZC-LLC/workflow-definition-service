@@ -40,7 +40,7 @@ func TestArchiveModule_InvalidModuleID_Returns400(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
+			assert.Equal(t, "BAD_REQUEST", prob["errorCode"])
 			assert.Equal(t, "invalid id: not a valid UUID", prob["detail"])
 			assert.Zero(t, lookups)
 			assert.Zero(t, archives)
@@ -120,7 +120,7 @@ func TestArchiveModule_ServiceFailure_MapsToProblem(t *testing.T) {
 			w := do(newRouter(h), adminReq(http.MethodDelete, "/api/v1/modules/"+testWFID.String(), nil))
 
 			require.Equal(t, tc.wantStatus, w.Code)
-			assert.Equal(t, tc.wantCode, decodeProblem(t, w)["code"])
+			assert.Equal(t, tc.wantCode, decodeProblem(t, w)["errorCode"])
 			assert.Equal(t, testTenantID, getTenant)
 			assert.Equal(t, testWFID, getModule)
 			if tc.wantArchiv {

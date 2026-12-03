@@ -68,4 +68,4 @@ HTTP 200
 POST {{host}}/api/v1/workflows/{{workflow_id}}/archive
 HTTP 409
 [Asserts]
-jsonpath "$.code" == "NO_ACTIVE_VERSION"
+jsonpath "$.errorCode" == "NO_ACTIVE_VERSION"

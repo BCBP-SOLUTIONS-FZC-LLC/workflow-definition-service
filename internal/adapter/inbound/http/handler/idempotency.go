@@ -118,7 +118,7 @@ func reserve(c *gin.Context, cache port.CacheStore, log port.Logger, cacheKey st
 		return func() {}, true
 	}
 	if !acquired {
-		errResponse(c, log, domain.ErrIdempotencyInProgress)
+		errResponse(c, domain.ErrIdempotencyInProgress)
 		return nil, false
 	}
 	return func() {
@@ -158,7 +158,7 @@ func replayIfCached(c *gin.Context, cache port.CacheStore, log port.Logger, cach
 		return false
 	}
 	if cr.BodyHash != "" && cr.BodyHash != incomingHash {
-		errResponse(c, nil, domain.ErrIdempotencyKeyReplay)
+		errResponse(c, domain.ErrIdempotencyKeyReplay)
 		return true
 	}
 	c.Data(cr.Status, "application/json", cr.Body)

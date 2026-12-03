@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/problem"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/domain"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/port"
@@ -57,7 +60,7 @@ func w6bContext(method, path string) (*gin.Context, *httptest.ResponseRecorder) 
 	return c, w
 }
 
-func TestErrResponse_ServerErrorWithoutRequestContext_LogsUnknownTenantAndUserWithTraceID(t *testing.T) {
+func TestErrResponse_ServerErrorWithoutRequestContext_CarriesTheSpanTraceIDAndNoTenant(t *testing.T) {
 	traceID := trace.TraceID{0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19}
 	spanCtx := trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID:    traceID,
@@ -77,37 +80,29 @@ func TestErrResponse_ServerErrorWithoutRequestContext_LogsUnknownTenantAndUserWi
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			log := &w6bRecordingLogger{}
 			c, w := w6bContext(http.MethodGet, "/w6b/some/path")
 			c.Request = c.Request.WithContext(trace.ContextWithSpanContext(c.Request.Context(), spanCtx))
 
-			errResponse(c, log, tc.err)
+			errResponse(c, tc.err)
 
 			require.Equal(t, tc.wantStatus, w.Code)
-			require.Len(t, log.errs, 1)
-			rec := log.errs[0]
-			assert.Equal(t, "request failed", rec.msg)
-			assert.Equal(t, map[string]any{
-				"status":    tc.wantStatus,
-				"code":      tc.wantCode,
-				"error":     tc.err.Error(),
-				"tenant_id": "unknown",
-				"user_id":   "unknown",
-				"path":      "/w6b/some/path",
-				"trace_id":  traceID.String(),
-			}, rec.fields)
+			p := decodeProblem(t, w.Body.Bytes())
+			assert.Equal(t, tc.wantCode, p.ErrorCode)
+			assert.Equal(t, traceID.String(), p.TraceID)
+			assert.Empty(t, p.TenantID)
+			assert.Equal(t, "/w6b/some/path", p.Instance)
+			assert.NotContains(t, w.Body.String(), tc.err.Error())
 		})
 	}
 }
 
-func TestErrResponse_ServerErrorWithoutSpan_LogsEmptyTraceID(t *testing.T) {
-	log := &w6bRecordingLogger{}
-	c, _ := w6bContext(http.MethodGet, "/w6b/no-span")
+func TestErrResponse_ServerErrorWithoutSpan_StillCarriesATraceID(t *testing.T) {
+	c, w := w6bContext(http.MethodGet, "/w6b/no-span")
 
-	errResponse(c, log, errors.New("boom"))
+	errResponse(c, errors.New("boom"))
 
-	require.Len(t, log.errs, 1)
-	assert.Equal(t, "", log.errs[0].fields["trace_id"])
+	p := decodeProblem(t, w.Body.Bytes())
+	assert.Regexp(t, `^[0-9a-f]{32}$`, p.TraceID)
 }
 
 func TestRejectInvalidText_CountsRunesNotBytes(t *testing.T) {
@@ -137,9 +132,10 @@ func TestRejectInvalidText_CountsRunesNotBytes(t *testing.T) {
 			}
 			require.Equal(t, http.StatusUnprocessableEntity, w.Code)
 			p := decodeProblem(t, w.Body.Bytes())
-			assert.Equal(t, CodeInvalidInput, p.Code)
+			assert.Equal(t, string(CodeInvalidInput), p.ErrorCode)
+			assert.Equal(t, "https://errors.company.com/definition/invalid-input", p.Type)
 			assert.Equal(t, "request fields exceed maximum length", p.Detail)
-			assert.Equal(t, []invalidParam{{Name: "title", Reason: fmt.Sprintf("must not exceed %d characters", tc.max)}}, p.InvalidParams)
+			assert.Equal(t, []problem.FieldError{{Field: "title", Message: fmt.Sprintf("must not exceed %d characters", tc.max)}}, p.ValidationErrors)
 		})
 	}
 }
@@ -151,45 +147,50 @@ type w6bValidated struct {
 	Always string `validate:"eq=fixed"`
 }
 
-func TestDescribeBindError_ValidatorFailure_RequiredTagIsRequiredAndOthersAreNotValid(t *testing.T) {
+func TestBindProblem_ValidatorFailure_IsValidationFailedWithTheLibrarysFieldMessages(t *testing.T) {
 	err := validator.New().Struct(w6bValidated{Name: "", Kind: "gamma", Ceil: 9, Always: "other"})
 	require.Error(t, err)
 
-	detail, params := describeBindError(fmt.Errorf("validate request body: %w", err))
+	p := bindProblem(fmt.Errorf("validate request body: %w", err))
 
-	assert.Equal(t, "request body has missing or invalid fields", detail)
-	assert.Equal(t, []invalidParam{
-		{Name: "Name", Reason: "is required"},
-		{Name: "Kind", Reason: "is not valid"},
-		{Name: "Ceil", Reason: "is not valid"},
-		{Name: "Always", Reason: "is not valid"},
-	}, params)
+	assert.Equal(t, http.StatusBadRequest, p.Type.Status)
+	assert.Equal(t, "VALIDATION_FAILED", p.Type.Code)
+	assert.Equal(t, []problem.FieldError{
+		{Field: "Name", Message: "is required"},
+		{Field: "Kind", Message: "must be one of: alpha, beta"},
+		{Field: "Ceil", Message: "must be at most 3"},
+		{Field: "Always", Message: "must equal fixed"},
+	}, p.ValidationErrors)
 }
 
-func TestDescribeBindError_ErrorOfNoKnownKind_GivesTheDefaultDetailAndNoParams(t *testing.T) {
-	for _, err := range []error{
-		errors.New("boom"),
-		fmt.Errorf("decode request body: %w", errors.New("unexpected token")),
-		errTrailingData,
-	} {
-		t.Run(err.Error(), func(t *testing.T) {
-			detail, params := describeBindError(err)
+func TestBindProblem_ErrorOfNoKnownKind_GivesAFixedDetailAndNoFields(t *testing.T) {
+	cases := []struct {
+		err        error
+		wantDetail string
+	}{
+		{errors.New("boom"), "The request could not be bound."},
+		{fmt.Errorf("decode request body: %w", errors.New("unexpected token")), "The request could not be bound."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.err.Error(), func(t *testing.T) {
+			p := bindProblem(tc.err)
 
-			assert.Equal(t, "request body is not valid JSON", detail)
-			assert.Nil(t, params)
+			assert.Equal(t, "VALIDATION_FAILED", p.Type.Code)
+			assert.Equal(t, tc.wantDetail, p.Detail)
+			assert.Empty(t, p.ValidationErrors)
 		})
 	}
 }
 
-func TestBindErrResponse_NilLogger_WritesProblemAndSkipsLogging(t *testing.T) {
+func TestBindErrResponse_WritesTheValidationFailedProblem(t *testing.T) {
 	c, w := w6bContext(http.MethodPost, "/w6b/bind")
 
-	(&Handler{}).bindErrResponse(c, errors.New("anything"))
+	(&Handler{}).bindErrResponse(c, fmt.Errorf("decode request body: %w", io.EOF))
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	p := decodeProblem(t, w.Body.Bytes())
-	assert.Equal(t, CodeBadRequest, p.Code)
-	assert.Equal(t, "request body is not valid JSON", p.Detail)
+	assert.Equal(t, "VALIDATION_FAILED", p.ErrorCode)
+	assert.Equal(t, "The request body is empty.", p.Detail)
 }
 
 type w6bLeaf struct {
@@ -214,7 +215,7 @@ type w6bTarget struct {
 	Deep     map[string]map[string][]w6bLeaf `json:"deep"`
 }
 
-func TestCollectUnknown_RawMessageMapKeysAndMismatchedShapes(t *testing.T) {
+func TestCheckFieldCase_WalksMapsListsAndRawMessages(t *testing.T) {
 	cases := []struct {
 		name string
 		body string
@@ -225,23 +226,23 @@ func TestCollectUnknown_RawMessageMapKeysAndMismatchedShapes(t *testing.T) {
 		{"a byte slice field given an object is left to the decoder", `{"raw_bytes":{"x":1}}`, nil},
 		{"map keys are data, never reported", `{"strs":{"anything":"a","else":"b"},"nested":{"k1":{"k2":{"name":"n"}}}}`, nil},
 		{"map values of non-struct type hold any shape", `{"strs":{"a":{"x":1}}}`, nil},
-		{"unknown key under a nested map value", `{"nested":{"k1":{"k2":{"zzq_unknown":"n"}}}}`, []string{"nested.k1.k2.zzq_unknown"}},
-		{"unknown key in a list held by a map", `{"lists":{"k":[{"name":"a"},{"other":"b"}]}}`, []string{"lists.k[1].other"}},
-		{"unknown key three maps deep", `{"deep":{"a":{"b":[{"name":"n","bad":1}]}}}`, []string{"deep.a.b[0].bad"}},
-		{"unknown key behind a pointer value in a map", `{"ptrs":{"k":{"extra":1}}}`, []string{"ptrs.k.extra"}},
+		{"a case variant under a nested map value", `{"nested":{"k1":{"k2":{"NAME":"n"}}}}`, []string{"nested.k1.k2.NAME"}},
+		{"a case variant in a list held by a map", `{"lists":{"k":[{"name":"a"},{"Name":"b"}]}}`, []string{"lists.k[1].Name"}},
+		{"a case variant three maps deep", `{"deep":{"a":{"b":[{"name":"n","nAme":1}]}}}`, []string{"deep.a.b[0].nAme"}},
+		{"a case variant behind a pointer value in a map", `{"ptrs":{"k":{"Name":1}}}`, []string{"ptrs.k.Name"}},
 		{"list items of a non-struct type are ignored", `{"tags":[{"x":1},["y"],"z"]}`, nil},
 		{"an object given where a list is declared is ignored", `{"leaves":{"x":1}}`, nil},
 		{"a list given where an object is declared is ignored", `{"leaf":[{"x":1}]}`, nil},
 		{"an object given where a string is declared is ignored", `{"id":{"x":1}}`, nil},
 		{"a list given where a string is declared is ignored", `{"id":[{"x":1}]}`, nil},
 		{"any-typed fields hold any shape", `{"free":{"a":{"b":1}},"free_list":[{"a":1},[{"b":2}]]}`, nil},
-		{"nested lists report the index of each level", `{"matrix":[[{"name":"a"}],[{"name":"b"},{"bad":1}]]}`, []string{"matrix[1][1].bad"}},
-		{"a fixed-size array is walked like a list", `{"fixed":[{"name":"a"},{"bad":1}]}`, []string{"fixed[1].bad"}},
+		{"nested lists report the index of each level", `{"matrix":[[{"name":"a"}],[{"name":"b"},{"NAME":1}]]}`, []string{"matrix[1][1].NAME"}},
+		{"a fixed-size array is walked like a list", `{"fixed":[{"name":"a"},{"Name":1}]}`, []string{"fixed[1].Name"}},
 		{"a null value is ignored", `{"leaf":null,"leaves":null,"strs":null}`, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := checkKnownFields([]byte(tc.body), &w6bTarget{})
+			err := checkFieldCase([]byte(tc.body), &w6bTarget{})
 
 			if tc.want == nil {
 				require.NoError(t, err)
@@ -250,31 +251,6 @@ func TestCollectUnknown_RawMessageMapKeysAndMismatchedShapes(t *testing.T) {
 			var unknown *unknownFieldsError
 			require.True(t, errors.As(err, &unknown), "error %v", err)
 			assert.Equal(t, tc.want, unknown.names)
-		})
-	}
-}
-
-func TestCheckKnownFields_UnknownNameOverSixtyFourRunes_IsCutToSixtyFour(t *testing.T) {
-	cases := []struct {
-		name string
-		body string
-		want string
-	}{
-		{"exactly 64 ascii characters stay whole", fmt.Sprintf(`{%q:1}`, strings.Repeat("a", 64)), strings.Repeat("a", 64)},
-		{"65 ascii characters are cut to 64", fmt.Sprintf(`{%q:1}`, strings.Repeat("a", 65)), strings.Repeat("a", 64)},
-		{"a hundred characters are cut to 64", fmt.Sprintf(`{%q:1}`, strings.Repeat("b", 100)), strings.Repeat("b", 64)},
-		{"64 two-byte runes stay whole", fmt.Sprintf(`{%q:1}`, strings.Repeat("é", 64)), strings.Repeat("é", 64)},
-		{"65 two-byte runes are cut at a rune boundary", fmt.Sprintf(`{%q:1}`, strings.Repeat("é", 65)), strings.Repeat("é", 64)},
-		{"the whole path counts, not only the last key", fmt.Sprintf(`{"leaf":{%q:1}}`, strings.Repeat("c", 70)), "leaf." + strings.Repeat("c", 59)},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := checkKnownFields([]byte(tc.body), &w6bTarget{})
-
-			var unknown *unknownFieldsError
-			require.True(t, errors.As(err, &unknown), "error %v", err)
-			assert.Equal(t, []string{tc.want}, unknown.names)
-			assert.LessOrEqual(t, len([]rune(unknown.names[0])), 64)
 		})
 	}
 }

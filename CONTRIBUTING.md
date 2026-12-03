@@ -160,7 +160,7 @@ The CI `validate-test.yml` job enforces a **95% minimum** against the merged uni
 | `internal/adapter/outbound/postgres/` | repo adapters require a real Postgres; covered by the integration suite |
 | `internal/core/port/mocks/` | GoMock-generated stubs |
 
-`make test` and `make test-integration` each post-filter their own profile (`.coverage/unit.out`, `.coverage/integration.out`) to enforce these exclusions; `make merge-coverage` then combines both (max-count-per-block, via `scripts/merge_coverage.py`) into `.coverage/coverage.out` before the global gate runs.
+`make test` and `make test-integration` each post-filter their own profile (`.coverage/unit.out`, `.coverage/integration.out`) to enforce these exclusions; `make merge-coverage` then combines both (max-count-per-block, via `.github/scripts/merge_coverage.py`) into `.coverage/coverage.out` before the global gate runs.
 
 We target 95%+ unit test coverage for all fully implemented components, including configuration parsing (`internal/config`), the Valkey cache adapter (mockable `redis.Cmdable`, no live instance needed), the internal API (the compiled-plan read and the internal events handler), and the execution/membership outbound clients (`httptest` servers, the execution client held to its contract copy).
 
@@ -177,14 +177,14 @@ Integration tests live in `test/integration/` and use **testcontainers-go** to s
 | `TestE2E_Valkey_CacheIntegration` | `Archive()` invalidates the compiled-plan cache entry | Postgres + Valkey |
 
 ```bash
-make tools-integration   # docker pull postgres:18-alpine + valkey:8-alpine
+make tools-integration   # docker pull postgres:18-alpine + valkey:9.2-alpine
 make test-integration    # runs test/integration/... and test/e2e/...
 
 # individual:
 go test -v -tags integration ./test/e2e/... -run TestE2E_WorkflowLifecycle
 ```
 
-The e2e tests are **distinct** from `scripts/smoke-test.sh` (full HTTP, internal routes included, against a live server, manual pre-merge, covering route/response sanity rather than business logic).
+The e2e tests are **distinct** from `.github/scripts/smoke-test.sh` (full HTTP, internal routes included, against a live server, manual pre-merge, covering route/response sanity rather than business logic).
 
 ### Mock generation
 
@@ -227,7 +227,7 @@ service.NewCompiledPlanService(service.CompiledPlanDeps{Versions: repo, Log: tes
 
 ### End-to-end smoke testing
 
-`scripts/smoke-test.sh` covers all 13 HTTP flow groups, the internal compiled-plan read, and the `DepartmentMembershipRevoked` ingest via `POST /api/v1/internal/events` — including error cases and idempotency checks. See [README.md § Local Development](README.md#local-development) for the stub-binary setup this script depends on. Optional tools (`psql`, `aws` CLI) unlock additional assertions; the script exits `0` on full pass or `1` with a summary of failures.
+`.github/scripts/smoke-test.sh` covers all 13 HTTP flow groups, the internal compiled-plan read, and the `DepartmentMembershipRevoked` ingest via `POST /api/v1/internal/events` — including error cases and idempotency checks. See [README.md § Local Development](README.md#local-development) for the stub-binary setup this script depends on. Optional tools (`psql`, `aws` CLI) unlock additional assertions; the script exits `0` on full pass or `1` with a summary of failures.
 
 ---
 

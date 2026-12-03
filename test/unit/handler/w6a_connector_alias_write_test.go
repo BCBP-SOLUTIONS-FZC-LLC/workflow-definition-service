@@ -76,8 +76,8 @@ func TestWriteConnectorRestAlias_TimeoutOverTheLimitThroughTheService_400Invalid
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "https://api.workflow.platform/errors/bad-request", prob["type"])
-			assert.Equal(t, "INVALID_INPUT", prob["code"])
+			assert.Equal(t, wantProblemType("INVALID_INPUT"), prob["type"])
+			assert.Equal(t, "INVALID_INPUT", prob["errorCode"])
 			assert.Equal(t, "invalid connector alias input: timeoutMs must be between 0 and 60000", prob["detail"])
 			assert.Empty(t, store.upserted, "a refused alias is not stored")
 		})
@@ -120,13 +120,14 @@ func TestWriteConnectorRestAlias_BodyThatIsNotJSON_400BadRequestWarnedAndNotForw
 	t.Parallel()
 
 	cases := []struct {
-		name string
-		body string
+		name       string
+		body       string
+		wantDetail string
 	}{
-		{name: "an opening brace only", body: "{"},
-		{name: "empty body", body: ""},
-		{name: "only white space", body: "  \n"},
-		{name: "plain text", body: "alias=tender-get"},
+		{name: "an opening brace only", body: "{", wantDetail: "The request body is not valid JSON."},
+		{name: "empty body", body: "", wantDetail: "The request body is empty."},
+		{name: "only white space", body: "  \n", wantDetail: "The request body is empty."},
+		{name: "plain text", body: "alias=tender-get", wantDetail: "The request body is not valid JSON."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -146,12 +147,10 @@ func TestWriteConnectorRestAlias_BodyThatIsNotJSON_400BadRequestWarnedAndNotForw
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "https://api.workflow.platform/errors/bad-request", prob["type"])
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, "request body is not valid JSON", prob["detail"])
+			assert.Equal(t, wantProblemType("VALIDATION_FAILED"), prob["type"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, prob["detail"])
 			assert.False(t, called, "a body that cannot be read must not reach the service")
-			assert.Equal(t, []string{"invalid request body"}, log.warnCalls)
-			assert.Empty(t, log.errorCalls)
 		})
 	}
 }
@@ -184,12 +183,11 @@ func TestWriteConnectorRestAlias_TimeoutOfWrongJSONType_400NamesTheFieldAndIsWar
 
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "https://api.workflow.platform/errors/bad-request", prob["type"])
-			assert.Equal(t, "BAD_REQUEST", prob["code"])
-			assert.Equal(t, "request body has a field of the wrong type", prob["detail"])
-			assert.Equal(t, []any{map[string]any{"name": "timeoutMs", "reason": "has the wrong type"}}, prob["invalid_params"])
+			assert.Equal(t, wantProblemType("VALIDATION_FAILED"), prob["type"])
+			assert.Equal(t, "VALIDATION_FAILED", prob["errorCode"])
+			assert.NotContains(t, prob, "detail")
+			assert.Equal(t, []any{map[string]any{"field": "timeoutMs", "message": "must be an integer"}}, prob["validationErrors"])
 			assert.False(t, called, "a body that fails to bind must not reach the service")
-			assert.Equal(t, []string{"invalid request body"}, log.warnCalls)
 		})
 	}
 }

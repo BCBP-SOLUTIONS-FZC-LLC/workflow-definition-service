@@ -193,8 +193,8 @@ func TestProblemDetail_NotFoundAndConflictAnswersCarryAFixedDetailNotTheErrorCha
 
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			prob := decodeProblem(t, w)
-			assert.Equal(t, tc.wantCode, prob["code"])
-			assert.Equal(t, tc.wantDetail, prob["detail"])
+			assert.Equal(t, tc.wantCode, prob["errorCode"])
+			assert.Equal(t, tc.wantDetail, detailOf(prob))
 		})
 	}
 }
@@ -210,7 +210,7 @@ func TestProblemDetail_DraftConcurrencyKeepsTheCurrentVersionButDropsTheChain(t 
 
 	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	prob := decodeProblem(t, w)
-	assert.Equal(t, "DRAFT_CONCURRENCY", prob["code"])
+	assert.Equal(t, "DRAFT_CONCURRENCY", prob["errorCode"])
 	assert.Equal(t, "draft concurrency violation", prob["detail"])
 	assert.EqualValues(t, 7, prob["current_record_version"])
 }

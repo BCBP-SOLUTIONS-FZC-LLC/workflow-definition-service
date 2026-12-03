@@ -101,8 +101,8 @@ func TestCreateWorkflow_VersionInsertFailsAfterTheWorkflowInsert_Returns500AndLe
 
 	require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 	prob := w7dDecode(t, w)
-	assert.Equal(t, "INTERNAL_ERROR", prob["code"])
-	assert.Equal(t, "an unexpected error occurred", prob["detail"])
+	assert.Equal(t, "INTERNAL_ERROR", prob["errorCode"])
+	assert.NotContains(t, prob, "detail", "a 500 carries no detail")
 	assert.NotContains(t, w.Body.String(), "duplicate key", "the driver message stays out of the response")
 	assert.Equal(t, 1, colliding.versionAttempts, "the failed insert is not retried")
 	assert.True(t, colliding.workflowInTx, "the workflow row was already written inside the transaction when the version insert failed")

@@ -21,10 +21,9 @@ type Config struct {
 
 	OTELServiceName string
 
-	DatabaseURL          string
-	MigrationDatabaseURL string
-	DatabaseFallbackURL  string
-	SystemDatabaseURL    string
+	DatabaseURL         string
+	DatabaseFallbackURL string
+	SystemDatabaseURL   string
 
 	ValkeyAddr           string
 	ValkeyPassword       string
@@ -159,10 +158,9 @@ func Load() (*Config, error) {
 
 		OTELServiceName: r.str("OTEL_SERVICE_NAME", "workflow-definition-service"),
 
-		DatabaseURL:          r.str("DATABASE_URL", ""),
-		MigrationDatabaseURL: r.str("MIGRATION_DATABASE_URL", ""),
-		DatabaseFallbackURL:  r.str("DATABASE_FALLBACK_URL", ""),
-		SystemDatabaseURL:    r.str("SYSTEM_DATABASE_URL", ""),
+		DatabaseURL:         r.str("DATABASE_URL", ""),
+		DatabaseFallbackURL: r.str("DATABASE_FALLBACK_URL", ""),
+		SystemDatabaseURL:   r.str("SYSTEM_DATABASE_URL", ""),
 
 		ValkeyAddr:           r.str("VALKEY_ADDR", ""),
 		ValkeyPassword:       r.str("VALKEY_PASSWORD", ""),
@@ -266,13 +264,6 @@ func (c *Config) validate() []error {
 		need(c.OpenBaoToken != "", "OPENBAO_TOKEN is required in non-dev environments")
 	}
 	return errs
-}
-
-func (c *Config) MigrationDSN() string {
-	if c.MigrationDatabaseURL != "" {
-		return c.MigrationDatabaseURL
-	}
-	return c.DatabaseURL
 }
 
 func (c *Config) SystemDSN() string {

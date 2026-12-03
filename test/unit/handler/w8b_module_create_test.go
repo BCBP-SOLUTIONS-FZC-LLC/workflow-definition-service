@@ -74,8 +74,8 @@ func TestCreateModuleW8b_GlobalScopeByANonOperator_Returns403WithoutParsingTheXM
 			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 			assert.Contains(t, w.Header().Get("Content-Type"), "application/problem+json")
 			prob := decodeProblem(t, w)
-			assert.Equal(t, "https://api.workflow.platform/errors/forbidden", prob["type"])
-			assert.Equal(t, "FORBIDDEN", prob["code"])
+			assert.Equal(t, "https://errors.company.com/platform/forbidden", prob["type"])
+			assert.Equal(t, "FORBIDDEN", prob["errorCode"])
 			assert.EqualValues(t, http.StatusForbidden, prob["status"])
 			assert.Equal(t, w8bModulesPath, prob["instance"])
 			assert.Equal(t, "caller lacks platform_operator role", prob["detail"])
@@ -121,6 +121,7 @@ func TestCreateModuleW8b_OmittedOrExplicitTenantScope_StoresATenantModuleAndAnsw
 			compiler.EXPECT().ValidateModule(gomock.Any(), "<bundled/>", "Process_Review", false).Return(nil, nil)
 			tx.EXPECT().RunInTxWithRetry(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(ctx context.Context, f func(context.Context) error) error { return f(ctx) })
+			modules.EXPECT().LockProcessID(gomock.Any(), "Process_Review").Return(nil)
 			modules.EXPECT().ProcessIDInUse(gomock.Any(), &testTenantID, "Process_Review").Return(false, nil)
 			modules.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(_ context.Context, m *domain.Module) error {

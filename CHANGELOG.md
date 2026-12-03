@@ -8,6 +8,51 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-02
+
+A MINOR release under `0.x` that carries a **breaking** change to the error body of both HTTP APIs: every error is the shared RFC 9457 problem. Read the **Migration** bullet of that subsection before deploying; the service is not yet deployed to a live environment. Release the Execution Service `0.3.0` first: its contract copy follows this service's internal API.
+
+### Fixed (2026-12-03 — two creates of one module process id, LLD rev 1.110)
+
+- **A module create waits for another create of the same process id instead of failing with `503`.** A tenant module and a global module created at once with one process id relied on serialization retries alone; while the other create was still in progress every retry could fail, and the request was answered `503 UPSTREAM_UNAVAILABLE`, so the outcome depended on how fast the database answered. The create transaction now takes a lock on the process id first (held until it ends); the second create waits, then is refused `409 MODULE_PROCESS_ID_CONFLICT`. A deterministic test holds the first create open and checks that the second waits and is refused.
+
+### Changed (2026-12-02 — platform-events v2.4.0)
+
+- **`platform-events` v2.3.0 → v2.4.0.** Additive: a batch consumer, a Glue encoding codec, a poll observer, `SentTimestamp` and a queue inspector, none of which this service adopts, and OpenTelemetry 1.47.0 for GO-2026-6974 on the SNS publisher path. This service uses only the envelope type, which is unchanged, and no metric changes.
+
+### Changed (2026-12-02 — platform-gincommon v2.8.0 and platform-pgcommon v2.1.0)
+
+- **Dependencies.** platform-gincommon v2.8.0 (an optional `code` on a field error, strict JSON binding, OpenTelemetry 1.47.0 for GO-2026-6974 and GO-2026-6975) and platform-pgcommon v2.1.0. Both OpenAPI documents carry the library's `ValidationError` schema with its `code` member; the BPMN validation codes use it (see the breaking subsection below), so no extension member and no extra schema are needed.
+- **Strict bodies bind through gincommon.** A body with an unknown field or data after its JSON value is refused by the library's strict binding; the service keeps only its own check that a field name matches exactly, case included, so `Name` for `name` is still refused. The trailing-data detail is now `The request body has data after the JSON value.`. An echoed field name is still cut to 64 characters.
+- **Database outages are classified by platform-pgcommon** (`IsUnavailable`), together with a cancelled statement, a cancelled request and a passed deadline, which the service also answers `503 UPSTREAM_UNAVAILABLE`.
+- **Migration (operators).** `migrate` reads its address with platform-pgcommon's strict call: `MIGRATION_DATABASE_URL` is always required and never falls back to `DATABASE_URL`, which may point at PgBouncer. Add it to a local `.env` made before this release; `.env.example`, the CI smoke job and the chart already set it.
+- **The breaking-change check reports and never fails.** `make contract-breaking` and the CI step `Contract breaking-change report` list every breaking change against `origin/main` as a warning to announce in the CHANGELOG; they fail only when oasdiff cannot compare the specs. The step moved into the `quality` job with the chart render, the alert tests and the contract copy check; there is no separate `contracts` job.
+- **Hurl scenarios** read `errorCode`, `validationErrors` and `traceId`.
+
+### Fixed (2026-12-02 — an unexpected error is counted and logged by the platform)
+
+- An error that no case maps (a driver or encoding failure that reaches the top of a handler) is passed to `platform-gincommon` as it is, so the library logs its error type chain with the route, status and request id and counts it in its unclassified-error metric. It was answered as a deliberate `500 INTERNAL_ERROR`, which the library neither logs nor counts. The response is unchanged: `500 INTERNAL_ERROR` with no `detail`.
+
+### Changed (2026-12-02 — **breaking**: every HTTP error is the shared RFC 9457 problem, LLD rev 1.108)
+
+- **One error format, owned by `platform-gincommon` v2.** The service no longer has an error envelope of its own. Every error is `application/problem+json` written by `gincommon.AbortWithProblem`: `{type, title, status, detail, instance, traceId, errorCode, tenantId, timestamp, validationErrors}` plus a code's extension members. Status codes and the business `errorCode` values are unchanged.
+- **Members renamed.** `code` is `errorCode`; `invalid_params` (`{name, reason, code}`) is `validationErrors` (`{field, message}`); `trace_id` is `traceId`; `request_id` leaves the body and stays in the `X-Request-ID` header; `tenantId` and `timestamp` are added. Type URIs move from `https://api.workflow.platform/errors/<status>` to `https://errors.company.com/definition/<code>` (the library's own codes under `.../platform/<code>`).
+- **BPMN validation codes are in `validationErrors[].code`.** A `422 BPMN_VALIDATION_FAILED` has one `validationErrors` entry per finding: `{field, message, code}`, with the element id as `field` and the BPMN error code as `code` (platform-gincommon v2.8.0's field-error code).
+- **Bind failures are the library's.** A request body that is empty, is not JSON, has data after its JSON value, has an unknown field or breaks a field rule is `400 VALIDATION_FAILED` with the library's fixed detail and messages (was `400 BAD_REQUEST` with the service's own wording). An unrouted path and an encoded slash are `404 ROUTE_NOT_FOUND`, a wrong method the library's `405 METHOD_NOT_ALLOWED`, and a `500` has no detail. The service no longer logs 5xx causes itself; the shared boundary logs each once.
+- **Specs.** Both OpenAPI documents carry platform-gincommon's `ProblemDetails` and `ValidationError` schemas verbatim, held equal by a contract test; the public spec's stored-version error schema is renamed `StoredValidationError`. The copy of the Execution Service's internal contract is refreshed.
+- **Migration (callers).** Branch on `errorCode`, never on `detail`; read field errors from `validationErrors[].field` and `.message`; read BPMN validation codes from `validationErrors[].code` (the workflow designer already reads a per-row `code`); treat `VALIDATION_FAILED` like `BAD_REQUEST`. `make contract-breaking` reports the removal of `code` from every error response: intended, and released together with the Execution Service.
+
+### Changed (2026-12-02 — platform guards, layout, local stack)
+
+- `make platform-guards` (four source scans: database access only through platform-pgcommon, events only through platform-events, no AWS SNS/SQS SDK or hand-built envelope, no outbox SQL) runs in `make check`, the pre-commit hook and the quality CI job; depguard also denies `lib/pq`, `sqlx`, `pgx/v5/stdlib` and the AWS SNS and SQS SDKs. The platform-events and platform-pgcommon metrics identity is initialised in `internal/observability`. `metricslint refs` refuses a deprecated metric name in alerts and docs.
+- The scripts CI and the Makefile gates run live in `.github/scripts`; `scripts/` keeps `init-db.sql`, which compose mounts.
+- Compose and testcontainers images: PgBouncer `v1.26.1-p0` and Valkey `9.2-alpine`. `make setup` and `make install-hooks` install a pre-push hook that runs the Trivy scan (`SKIP_TRIVY=1` or `--no-verify` skips it).
+- `.claude/` gains `key-files.md`, an edit-time guard hook, a gofmt hook and three read-only reviewer agents; `CLAUDE.md` is trimmed to guidance.
+
+### Changed (2026-12-02 — dependencies)
+
+- Dependencies: platform-gincommon v2.7.0, platform-events v2.3.0 and workflow-connectors v2.4.0 (Go 1.26.11 and `golang.org/x/crypto` v0.59.0 security fixes in the libraries), and every third-party module at its latest minor, grpc 1.85 included. `go.mod` keeps one block of direct and one of indirect requirements: grpc, protobuf and zap are indirect (only gincommon and gin use them) and `go-playground/validator` is direct.
+
 ## [0.4.0] — 2026-11-30
 
 ### Changed

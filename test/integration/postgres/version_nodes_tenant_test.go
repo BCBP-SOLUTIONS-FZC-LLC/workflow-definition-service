@@ -110,8 +110,8 @@ func TestGetVersionNodes_VersionOfAnotherTenantOrNoVersion_Is404NotFound(t *test
 			code, body := sgDNodesGet(t, svc, tc.tenant, tc.path)
 
 			require.Equal(t, http.StatusNotFound, code, body)
-			assert.Equal(t, "NOT_FOUND", body["code"])
-			assert.Equal(t, "https://api.workflow.platform/errors/not-found", body["type"])
+			assert.Equal(t, "NOT_FOUND", body["errorCode"])
+			assert.Equal(t, "https://errors.company.com/platform/not-found", body["type"])
 			assert.Equal(t, tc.path, body["instance"])
 			assert.NotContains(t, body, "nodes")
 		})

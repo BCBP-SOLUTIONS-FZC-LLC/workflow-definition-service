@@ -51,8 +51,14 @@ tags
 \#*\#
 .\#*
 
+# Claude Code project config: everything in .claude/ is ignored except the
+# committed markdown docs, the shared settings, the hooks and the reviewer agents.
+# settings.local.json stays ignored.
 !.claude/
 .claude/*
 !.claude/*.md
+!.claude/settings.json
+!.claude/hooks/
+!.claude/agents/
 
 /graphify-out/

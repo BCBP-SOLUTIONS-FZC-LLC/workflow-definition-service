@@ -30,13 +30,11 @@ import (
 const (
 	w8dProcessID = "Process_W8d"
 
-	w8dTypeBadRequest   = "https://api.workflow.platform/errors/bad-request"
-	w8dTypeForbidden    = "https://api.workflow.platform/errors/forbidden"
-	w8dTypeInternal     = "https://api.workflow.platform/errors/internal-error"
-	w8dTypeUnavailable  = "https://api.workflow.platform/errors/service-unavailable"
-	w8dDetailInternal   = "an unexpected error occurred"
+	w8dTypeForbidden    = "https://errors.company.com/platform/forbidden"
+	w8dTypeInternal     = "https://errors.company.com/platform/internal-error"
+	w8dTypeUnavailable  = "https://errors.company.com/definition/upstream-unavailable"
+	w8dDetailInternal   = ""
 	w8dDetailUnavail    = "an upstream dependency is temporarily unavailable"
-	w8dDetailBadBody    = "request body has missing or invalid fields"
 	w8dDetailBadXML     = "the BPMN document could not be parsed"
 	w8dWarnForbiddenXML = "forbidden XML construct rejected"
 )
@@ -46,11 +44,11 @@ type w8dProblem struct {
 	Status        int    `json:"status"`
 	Detail        string `json:"detail"`
 	Instance      string `json:"instance"`
-	Code          string `json:"code"`
+	Code          string `json:"errorCode"`
 	InvalidParams []struct {
-		Name   string `json:"name"`
-		Reason string `json:"reason"`
-	} `json:"invalid_params"`
+		Name   string `json:"field"`
+		Reason string `json:"message"`
+	} `json:"validationErrors"`
 }
 
 func w8dDecodeProblem(t *testing.T, w *httptest.ResponseRecorder) w8dProblem {
@@ -280,11 +278,7 @@ func TestAddModuleVersion_DatabaseUnavailable_Returns503(t *testing.T) {
 			assert.Equal(t, w8dAddVersionPath(), p.Instance)
 			assert.NotContains(t, rec.Body.String(), "connection refused")
 			assert.Empty(t, w.log.infoLines("module version added"), "no success is logged for a failed add")
-			logged := w.log.errorLines("request failed")
-			require.Len(t, logged, 1)
-			assert.EqualValues(t, http.StatusServiceUnavailable, logged[0].fields["status"])
-			assert.Equal(t, testTenantID.String(), logged[0].fields["tenant_id"])
-			assert.Equal(t, testUserID.String(), logged[0].fields["user_id"])
+			requireOneAttachedCause(t, rec, "connection refused")
 		})
 	}
 }
@@ -373,7 +367,7 @@ func TestAddModuleVersion_ForbiddenXMLConstruct_Returns400AndLogsTheCaller(t *te
 
 			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 			p := w8dDecodeProblem(t, rec)
-			assert.Equal(t, w8dTypeBadRequest, p.Type)
+			assert.Equal(t, wantProblemType("INVALID_BPMN_XML"), p.Type)
 			assert.Equal(t, "INVALID_BPMN_XML", p.Code)
 			assert.Equal(t, w8dDetailBadXML, p.Detail)
 			assert.Equal(t, w8dAddVersionPath(), p.Instance)

@@ -84,8 +84,8 @@ func TestInternalCompiledPlan_BothParametersInvalid_ReportsVersionIDFirst(t *tes
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	var problem map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
-	assert.Equal(t, "https://api.workflow.platform/errors/bad-request", problem["type"])
-	assert.Equal(t, "BAD_REQUEST", problem["code"])
+	assert.Equal(t, "https://errors.company.com/platform/bad-request", problem["type"])
+	assert.Equal(t, "BAD_REQUEST", problem["errorCode"])
 	assert.Equal(t, "invalid version_id: not a valid UUID", problem["detail"])
 	assert.Empty(t, repo.ids, "the version is not read when the request is rejected")
 }
