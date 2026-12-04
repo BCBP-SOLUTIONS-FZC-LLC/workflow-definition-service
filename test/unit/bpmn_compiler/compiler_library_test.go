@@ -293,7 +293,7 @@ func TestProcessID_MissingNamespaceIsAValidationError(t *testing.T) {
 // are not in the workflow's diagram.
 func TestValidate_AProblemInALibraryModuleNamesEveryCallThatReachesIt(t *testing.T) {
 	broken := strings.Replace(libraryModule("Process_Lib"), `<zeebe:taskDefinition type="prep"/>`,
-		`<zeebe:taskDefinition type="prep"/><zeebe:taskSchedule dueDate="P3D"/>`, 1)
+		`<zeebe:taskDefinition type="prep"/><zeebe:taskSchedule dueDate="tomorrow"/>`, 1)
 	main := mainWithCalls([]callSite{
 		{ID: "CA_1", Lane: "Engineering", Calls: "Process_Lib"},
 		{ID: "CA_2", Lane: "Ops", Calls: "Process_Lib"},
@@ -321,7 +321,7 @@ func TestValidate_AProblemInALibraryModuleNamesEveryCallThatReachesIt(t *testing
 // its id looks like: only processes bundled from the library are modules.
 func TestValidate_AProcessTheFileDefinesKeepsItsProblemsOnItsOwnNodes(t *testing.T) {
 	sub := strings.Replace(moduleWithTask("Sub@v1", validCandidateUser), `<zeebe:taskDefinition type="prep"/>`,
-		`<zeebe:taskDefinition type="prep"/><zeebe:taskSchedule dueDate="P3D"/>`, 1)
+		`<zeebe:taskDefinition type="prep"/><zeebe:taskSchedule dueDate="tomorrow"/>`, 1)
 	main := mainWithCalls([]callSite{{ID: "CA_1", Lane: "Engineering", Calls: "Sub@v1"}}, sub)
 
 	errs := validateDocument(t, main)

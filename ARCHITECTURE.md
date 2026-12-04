@@ -912,8 +912,8 @@ Optional scheduling hints for a user task:
 
 | Attribute | Required | Rules |
 |---|---|---|
-| `dueDate` | No | RFC 3339 date-time, the only form accepted (`INVALID_TASK_SCHEDULE` otherwise); stored as written |
-| `followUpDate` | No | RFC 3339 date-time, the only form accepted (`INVALID_TASK_SCHEDULE` otherwise); stored as written |
+| `dueDate` | No | RFC 3339 date-time, or an ISO 8601 duration with an optional sign measured from the instance's base date (`-P5D`); `INVALID_TASK_SCHEDULE` otherwise; stored as written |
+| `followUpDate` | No | RFC 3339 date-time, or an ISO 8601 duration with an optional sign measured from the instance's base date (`-P5D`); `INVALID_TASK_SCHEDULE` otherwise; stored as written |
 
 **System semantics**: extracted to `StageDef.DueDate` and `StageDef.FollowUpDate`. Both fields are absent from the JSON when the element is omitted. The compiler does not validate or interpret the values.
 
@@ -1115,7 +1115,7 @@ All rules run over the *forward graph* (all edges minus DFS-classified back-edge
 | A timer or message boundary sits on a userTask, subProcess or callActivity; a node has one timer and one message boundary; an error boundary's `errorRef` names a `bpmn:error` | `INVALID_BOUNDARY_ATTACHMENT` |
 | An end event has no outgoing flow | `END_EVENT_WITH_OUTGOING_FLOW` |
 | Element ids are unique within a process | `DUPLICATE_ELEMENT_ID` |
-| A task's `dueDate` and `followUpDate` are RFC 3339 date-times | `INVALID_TASK_SCHEDULE` |
+| A task's `dueDate` and `followUpDate` are RFC 3339 date-times or signed ISO 8601 durations from the base date | `INVALID_TASK_SCHEDULE` |
 | An exclusive split has a condition on every flow but one default flow | `GATEWAY_BRANCH_WITHOUT_CONDITION` (warning) |
 | A receive task is never the source of a revert flow | `UNGUARDED_LOOP` |
 | A revert flow leads back to a task, not to a subProcess or callActivity | `UNSUPPORTED_REVERT_TARGET` |
@@ -1223,7 +1223,7 @@ All codes the compiler emits, mapped from `internal/core/domain/errors.go` (`BPM
 | `DUPLICATE_SEQUENCE_FLOW` | A gateway has two or more flows to the same target |
 | `END_EVENT_WITH_OUTGOING_FLOW` | An end event has an outgoing flow |
 | `DUPLICATE_ELEMENT_ID` | Two elements of one process share an `id` |
-| `INVALID_TASK_SCHEDULE` | A task's `dueDate` or `followUpDate` is not an RFC 3339 date-time |
+| `INVALID_TASK_SCHEDULE` | A task's `dueDate` or `followUpDate` is neither an RFC 3339 date-time nor a signed ISO 8601 duration |
 | `GATEWAY_BRANCH_WITHOUT_CONDITION` | Warning: an exclusive split has more than one flow without a condition, so only the first is ever taken |
 | `UNSUPPORTED_BOUNDARY_TARGET` | A boundary event's path reaches a `callActivity`, `sendTask` or `receiveTask` before any `userTask`, `subProcess` or end event, or a `subProcess` whose body does not start with a `userTask` |
 | `UNSUPPORTED_REVERT_TARGET` | A revert flow leads back to a `subProcess` or `callActivity` before any task |

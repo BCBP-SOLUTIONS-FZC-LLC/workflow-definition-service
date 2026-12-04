@@ -202,22 +202,38 @@ func IsValidDuration(s string) bool {
 }
 
 func iso8601Positive(s string) bool {
+	total, ok := iso8601Total(s)
+	return ok && total > 0
+}
+
+// IsValidSignedDuration accepts zero: a date may be the base date itself.
+func IsValidSignedDuration(s string) bool {
+	if s != "" && (s[0] == '+' || s[0] == '-') {
+		s = s[1:]
+	}
+	_, ok := iso8601Total(s)
+	return ok
+}
+
+func iso8601Total(s string) (time.Duration, bool) {
 	m := iso8601DurationRe.FindStringSubmatch(s)
 	if m == nil {
-		return false
+		return 0, false
 	}
 	var total time.Duration
+	seen := false
 	for i, unit := range iso8601Units {
 		if m[i+1] == "" {
 			continue
 		}
+		seen = true
 		n, err := strconv.ParseInt(m[i+1], 10, 64)
 		if err != nil || n > int64(math.MaxInt64/unit) || total > math.MaxInt64-time.Duration(n)*unit {
-			return false
+			return 0, false
 		}
 		total += time.Duration(n) * unit
 	}
-	return total > 0
+	return total, seen
 }
 
 func bodyStartsWithTask(proc *bpmncore.BPMNProcess, spID string) bool {

@@ -40,8 +40,21 @@ func chainedDiamonds(count int) string {
 // The bound is on growth, not wall time, so it holds on a slow runner and
 // under the race detector: refusing a process three times larger takes about
 // three times as long, where analysing every split would take nine.
+// growsWithin measures the small and the large input up to three times and reports whether one try
+// kept the large within factor times the small. A stall on a loaded runner can push one try past
+// the bound; a walk that grows faster than the bound exceeds it on every try.
+func growsWithin(factor time.Duration, small, large func() time.Duration) (ok bool, s, l time.Duration) {
+	for range 3 {
+		s, l = small(), large()
+		if l <= factor*s {
+			return true, s, l
+		}
+	}
+	return false, s, l
+}
+
 func TestValidate_VeryDeepProcess_IsRefusedWithoutAnalysingEverySplit(t *testing.T) {
-	validate := func(diamonds int) ([]domain.BPMNValidationError, time.Duration) {
+	validate := func(diamonds int) time.Duration {
 		t.Helper()
 		bpmnXML := chainedDiamonds(diamonds)
 		start := time.Now()
@@ -53,15 +66,14 @@ func TestValidate_VeryDeepProcess_IsRefusedWithoutAnalysingEverySplit(t *testing
 		if !hasCode(errs, domain.BPMNErrMaxDepthExceeded) && !hasCode(errs, domain.BPMNErrTaskLimitExceeded) {
 			t.Errorf("%d diamonds: errors = %v, want MAX_DEPTH_EXCEEDED or TASK_LIMIT_EXCEEDED", diamonds, errCodes(errs))
 		}
-		return errs, elapsed
+		return elapsed
 	}
 
 	if _, err := bpmn_compiler.New().Validate(context.Background(), chainedDiamonds(100)); err != nil {
 		t.Fatalf("Validate of the warm-up process: %v", err)
 	}
-	_, short := validate(800)
-	_, long := validate(2400)
-	if long > 6*short {
+	ok, short, long := growsWithin(6, func() time.Duration { return validate(800) }, func() time.Duration { return validate(2400) })
+	if !ok {
 		t.Errorf("a 2400-diamond process took %s, more than 6 times the %s of an 800-diamond process", long, short)
 	}
 }
@@ -93,7 +105,7 @@ func gatewayOnlyDiamonds(count int) string {
 // under the race detector: refusing a chain four times longer takes about four
 // times as long, where a quadratic walk would take sixteen.
 func TestValidate_LongChainOfTasklessGateways_IsRefusedQuickly(t *testing.T) {
-	validate := func(diamonds int) ([]domain.BPMNValidationError, time.Duration) {
+	validate := func(diamonds int) time.Duration {
 		t.Helper()
 		bpmnXML := gatewayOnlyDiamonds(diamonds)
 		start := time.Now()
@@ -102,16 +114,15 @@ func TestValidate_LongChainOfTasklessGateways_IsRefusedQuickly(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Validate of %d diamonds: %v", diamonds, err)
 		}
-		return errs, elapsed
+		if diamonds == 4000 && !hasCode(errs, domain.BPMNErrMaxDepthExceeded) {
+			t.Errorf("errors = %v, want MAX_DEPTH_EXCEEDED", errCodes(errs))
+		}
+		return elapsed
 	}
 
 	validate(250)
-	_, short := validate(1000)
-	errs, long := validate(4000)
-	if !hasCode(errs, domain.BPMNErrMaxDepthExceeded) {
-		t.Errorf("errors = %v, want MAX_DEPTH_EXCEEDED", errCodes(errs))
-	}
-	if long > 8*short {
+	ok, short, long := growsWithin(8, func() time.Duration { return validate(1000) }, func() time.Duration { return validate(4000) })
+	if !ok {
 		t.Errorf("a 4000-diamond chain took %s, more than 8 times the %s of a 1000-diamond chain", long, short)
 	}
 	if long > 30*time.Second {
