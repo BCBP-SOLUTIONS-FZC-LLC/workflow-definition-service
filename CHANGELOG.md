@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Security (2026-12-16 — Go 1.26.12 and golang.org/x/net v0.64.0)
+
+- `golang.org/x/net` v0.63.0 → v0.64.0 for CVE-2026-97044 and CVE-2026-97047, and Go 1.26.11 → 1.26.12 for GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052 in the standard library. The build image's digest moves to Go 1.26.12.
+
 ### Added (2026-12-16 — internal workflow reads, LLD rev 1.113)
 
 - **A calling service reads a workflow and a version's nodes on the internal API.** `GET /api/v1/internal/workflows/{id}` and `GET /api/v1/internal/workflows/{id}/versions/{version_id}/nodes` answer the bodies of the public routes to a system caller, with the tenant from the `tenant_id` query. The Tender Service's jobs act for a tenant with no user, so the public routes refuse them.

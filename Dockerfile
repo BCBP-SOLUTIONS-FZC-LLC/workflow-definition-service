@@ -16,7 +16,7 @@
 #     --build-arg BUILD_VERSION=$(git describe --tags --always --dirty) \
 #     -t workflow-definition-service:$TAG .
 
-FROM golang:1.26-alpine@sha256:30b1e546a9c7fa3b747c2bdba3a0c7bdf3a02ebb4c5b8405d2f948d7e8aac4ec AS builder
+FROM golang:1.26-alpine@sha256:426fae1bef2c468880e78a07e6d4ebf66488d516850a135b8fa2e8abdf45f3dd AS builder
 
 ARG BUILD_VERSION=dev
 ARG TARGETARCH=amd64
