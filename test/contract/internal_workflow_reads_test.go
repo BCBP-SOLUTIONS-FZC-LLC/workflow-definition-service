@@ -165,6 +165,46 @@ func TestInternalContract_WorkflowReadsUseTheTenantOfTheQuery(t *testing.T) {
 	}
 }
 
+// requestLog keeps the fields of each http_request entry.
+type requestLog struct{ entries []map[string]any }
+
+func (l *requestLog) record(msg string, fields map[string]any) {
+	if msg == "http_request" {
+		l.entries = append(l.entries, fields)
+	}
+}
+func (l *requestLog) Debug(msg string, fields map[string]any) { l.record(msg, fields) }
+func (l *requestLog) Info(msg string, fields map[string]any)  { l.record(msg, fields) }
+func (l *requestLog) Warn(msg string, fields map[string]any)  { l.record(msg, fields) }
+func (l *requestLog) Error(msg string, fields map[string]any) { l.record(msg, fields) }
+
+func TestInternalContract_ReadsLogTheTenantTheyRead(t *testing.T) {
+	f := newInternalReadFixture()
+	for name, path := range map[string]string{
+		"workflow": f.workflowPath(), "nodes": f.nodesPath(),
+		"compiled plan": "/workflow-versions/" + f.nodes.Version.ID.String() + "/compiled-plan",
+	} {
+		t.Run(name, func(t *testing.T) {
+			log := &requestLog{}
+			router := internalRouterLogging(t, handler.Services{
+				Workflows:     tenantWorkflows{owner: f.owner, workflow: f.workflow, versions: f.versions, calls: &f.calls},
+				Versions:      tenantVersions{versionFake: versionFake{nodes: f.nodes}, owner: f.owner, calls: &f.calls},
+				CompiledPlans: service.NewCompiledPlanService(service.CompiledPlanDeps{Versions: contractVersions{}}),
+			}, log)
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/internal"+path+"?tenant_id="+f.owner.String(), nil)
+			req.Header.Set("x-user-id", "iam-system")
+			req.Header.Set("x-tenant-roles", "iam-system")
+			req.Header.Set("x-tenant-id", uuid.NewString())
+
+			router.ServeHTTP(httptest.NewRecorder(), req)
+
+			require.Len(t, log.entries, 1)
+			assert.Equal(t, f.owner.String(), log.entries[0]["tenant_id"], "the tenant of the query, not of the header")
+			assert.NotContains(t, log.entries[0], "claimed_tenant_id")
+		})
+	}
+}
+
 func TestInternalContract_WorkflowReadPassesTheVersionsLimit(t *testing.T) {
 	f := newInternalReadFixture()
 
