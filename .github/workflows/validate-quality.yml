@@ -3,9 +3,8 @@ name: Validate Quality
 # Reusable workflow — called by ci.yml and release.yml. One quality job: the
 # CHANGELOG entry of a pull request, fmt, tidy, vet, lint, platform guards,
 # metrics-lint, the chart render, alert rule tests, the breaking-change report,
-# the contract copy check, vuln, the Dockerfile pin, and the Execution Service's
-# compatibility suite against this checkout. See validate-test.yml for the test,
-# coverage and arch-lint counterpart.
+# the contract copy check, vuln and the Dockerfile pin. See validate-test.yml for
+# the test, coverage and arch-lint counterpart.
 
 "on":
   workflow_call:
@@ -34,7 +33,7 @@ jobs:
     name: quality
     if: ${{ !inputs.skip }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -56,10 +55,25 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            go.mod
+            .github/workflows/validate-quality.yml
+
+      - name: Configure private module access
+        env:
+          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+        run: .github/scripts/configure-private-module-access.sh
+
       - name: Generate sqlc and mocks
         uses: ./.github/actions/generate-code
         with:
           go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
+          go-ready: 'true'
 
       - name: Download modules
         run: go mod download
@@ -114,62 +128,3 @@ jobs:
 
       - name: Dockerfile base-image pin check
         run: .github/scripts/dockerfile-pin-check.sh
-
-      # The compatibility suite starts here: the peer checkouts come last, so no check above reads them.
-      - name: Resolve the Execution Service ref
-        id: peer
-        env:
-          HEAD_REF: ${{ github.head_ref || github.ref_name }}
-          READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
-        run: |
-          set -euo pipefail
-          ref=main
-          if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-execution-service.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
-            ref="$HEAD_REF"
-          fi
-          echo "Execution Service ref: ${ref}"
-          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout the Execution Service
-        uses: actions/checkout@v6
-        with:
-          repository: BCBP-SOLUTIONS-FZC-LLC/workflow-execution-service
-          ref: ${{ steps.peer.outputs.ref }}
-          path: peer/execution_service
-          persist-credentials: false
-          token: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
-
-      - name: Resolve the Workflow-Events Consumer ref
-        id: consumer
-        env:
-          HEAD_REF: ${{ github.head_ref || github.ref_name }}
-          READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
-        run: |
-          set -euo pipefail
-          ref=main
-          if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-event-consumer.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
-            ref="$HEAD_REF"
-          fi
-          echo "Workflow-Events Consumer ref: ${ref}"
-          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout the Workflow-Events Consumer
-        uses: actions/checkout@v6
-        with:
-          repository: BCBP-SOLUTIONS-FZC-LLC/workflow-event-consumer
-          ref: ${{ steps.consumer.outputs.ref }}
-          path: peer/event_consumer
-          persist-credentials: false
-          token: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
-
-      - name: Generate (sqlc) for the Execution Service
-        run: make -C peer/execution_service generate-sqlc SQLC="$GITHUB_WORKSPACE/.tools/sqlc"
-
-      # auto: Execution's Makefile pins its own Go patch, which refuses to build a newer go.mod here.
-      - name: Execution's compatibility suite against this checkout
-        env:
-          AWS_ACCESS_KEY_ID: test # pragma: allowlist secret
-          AWS_SECRET_ACCESS_KEY: test # pragma: allowlist secret
-          AWS_EC2_METADATA_DISABLED: 'true'
-          TESTCONTAINERS_RYUK_DISABLED: 'true'
-        run: make -C peer/execution_service test-compat GOTOOLCHAIN=auto DEFINITION_SERVICE_DIR="$GITHUB_WORKSPACE" EVENT_CONSUMER_DIR="$GITHUB_WORKSPACE/peer/event_consumer"

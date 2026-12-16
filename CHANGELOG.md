@@ -16,7 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ### Security (2026-12-16 — OWASP Dependency-Check)
 
 - **CI runs OWASP Dependency-Check on `go.mod`** (`validate-dependencies.yml`), as the platform libraries do. A finding of CVSS 7 or above fails the pull request, `main` and the release. A suppression lives only in `config/dependency-check-suppressions.xml`, one CVE at a time, with its reason, owner and an expiry of 16 March 2027. It needs the organization secret `NVD_API_KEY`; a pull request without access to it is skipped with a notice.
-- **A pull request shows only the required checks and the dependency scan.** The CHANGELOG check and the Execution Service's compatibility suite are steps of the quality job, each job generates its own sqlc and mock code, and the separate `CI gate`, `generate`, `compat` and `CHANGELOG updated` checks are gone. A draft or a pull request labelled `skip-ci` still skips the jobs; one that changes only documentation now runs them.
+- **A pull request shows only the required checks and the dependency scan.** The jobs, their names and their order are those of the IAM services' pipelines: Trivy and the smoke test run after the tests and the image build. The CHANGELOG check is a step of the quality job and the Execution Service's compatibility suite a step of the test job. Each job restores the generated sqlc and mock code from the cache, and the separate `CI gate`, `generate`, `compat` and `CHANGELOG updated` checks are gone. A draft or a pull request labelled `skip-ci` still skips the jobs; one that changes only documentation now runs them.
 
 ### Security (2026-12-16 — Go 1.26.12 and golang.org/x/net v0.64.0)
 

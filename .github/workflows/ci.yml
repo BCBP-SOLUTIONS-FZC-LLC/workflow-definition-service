@@ -1,18 +1,18 @@
 name: CI
 
-# Parallel flow:
+# Parallel flow, the same jobs as the IAM services' pipelines:
 #
-#   validate-quality ───────────────────────────────┐
-#   validate-dependencies ──────────────────────────┤
-#   validate-test ─────────┬──► smoke-tests ────────┼──► pr-summary  (PR events only)
-#   build-image-cache ─────┴──► trivy-cve-scan ─────┘
-#   (hadolint runs as its first step)
+#   validate-test ──────────┐
+#   build-image ────────────┴──► trivy ──────┐
+#                           └──► smoke ──────┼──► pr-summary (PR events only)
+#   validate-quality ────────────────────────┤
+#   validate-dependencies ───────────────────┘
 #
-# validate-test and build-image-cache gate smoke-tests: a commit that failed a
-# correctness check, or whose image does not lint or build, is not smoke-tested.
-# Each job generates the sqlc and mock code it needs with the generate-code
-# action. Images are published by release.yml on a version tag only; a merge to
-# main builds no pushed image.
+# build-image lints the Dockerfile first. validate-test and build-image gate trivy
+# and smoke: a commit that failed a correctness check, or whose image does not lint
+# or build, is not scanned or smoke-tested. The generated sqlc and mock code is
+# restored from the cache at the start of each job (generate-code action). Images
+# are published by release.yml on a version tag only.
 #
 # A draft PR or a PR labeled "skip-ci" skips the jobs below, and every required
 # check still reports (skipped counts as passed), so none is ever left waiting.
@@ -69,7 +69,7 @@ jobs:
       GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
       NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
-  build-image-cache:
+  build-image:
     name: Build image (cache)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -110,11 +110,11 @@ jobs:
       - name: Negative-path check — exits non-zero on missing required env vars
         run: .github/scripts/docker-negative-path-check.sh "workflow-definition-service:${{ github.sha }}"
 
-  trivy-cve-scan:
+  trivy:
     name: Trivy CVE scan
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [build-image-cache]
+    needs: [validate-test, build-image]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -176,11 +176,11 @@ jobs:
           severity: HIGH,CRITICAL
           cache-dir: .trivy-cache
 
-  smoke-tests:
+  smoke:
     name: Smoke tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [validate-test, build-image-cache]
+    needs: [validate-test, build-image]
     env:
       GOPRIVATE: github.com/BCBP-SOLUTIONS-FZC-LLC/*
       GONOSUMDB: github.com/BCBP-SOLUTIONS-FZC-LLC/*
@@ -224,10 +224,24 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            go.mod
+
+      - name: Configure private module access
+        env:
+          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+        run: .github/scripts/configure-private-module-access.sh
+
       - name: Generate sqlc and mocks
         uses: ./.github/actions/generate-code
         with:
           go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
+          go-ready: 'true'
 
       - name: Download modules
         run: go mod download
@@ -251,7 +265,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always() && github.event_name == 'pull_request'
-    needs: [validate-quality, validate-test, build-image-cache, trivy-cve-scan, smoke-tests, validate-dependencies]
+    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke]
     permissions:
       contents: read
       pull-requests: write

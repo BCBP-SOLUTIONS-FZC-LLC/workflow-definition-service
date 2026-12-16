@@ -4287,10 +4287,13 @@ All automated tests live under `test/` (black-box) or co-located `_test.go` file
 
 | Gate | Job | Pass criterion |
 | --- | --- | --- |
-| Unit coverage | `coverage` | ≥ 95% line coverage against `./internal/...` excluding `postgres/`, `postgres/db/`, `port/mocks/` |
-| Unit tests | `Test` | All `./internal/...` and `./test/unit/...` tests pass with `-race` |
-| Integration tests | `Iint` | All `./test/integration/...` tests pass against a fresh testcontainers Postgres |
-| RLS isolation | `Iint` | Cross-tenant read returns zero rows; `WITH CHECK` rejects foreign `tenant_id` |
+| Unit coverage | `validate-test` | ≥ 95% line coverage against `./internal/...` excluding `postgres/`, `postgres/db/`, `port/mocks/` |
+| Unit tests | `validate-test` | All `./internal/...` and `./test/unit/...` tests pass with `-race` |
+| Integration tests | `validate-test` | All `./test/integration/...` tests pass against a fresh testcontainers Postgres |
+| RLS isolation | `validate-test` | Cross-tenant read returns zero rows; `WITH CHECK` rejects foreign `tenant_id` |
+| Compatibility | `validate-test` | The Execution Service's compatibility suite passes against this checkout |
+| Static checks | `validate-quality` | Format, tidy, vet, lint, contracts, chart, alert rules, vulnerabilities and the CHANGELOG entry |
+| Dependencies | `validate-dependencies` | OWASP Dependency-Check finds nothing at CVSS 7 or above in `go.mod` |
 
 ---
 
@@ -5170,7 +5173,7 @@ Developer documentation is the repository's Markdown: `README.md`, `ARCHITECTURE
 | 1.111 | 2026-12-03 | **A task's due and follow-up dates may be relative to the instance's base date** (§3.1.4 code 45). The validator accepts a `dueDate` or `followUpDate` that is an RFC 3339 date-time or an ISO 8601 duration with an optional sign, such as `-P5D` or `PT4H`, which the Execution Service measures from the base date of the instance (Execution LLD rev 1.184). Any other value is still refused with `INVALID_TASK_SCHEDULE`, whose message names both forms. |
 | 1.112 | 2026-12-04 | **Revision 1.111 cites the right Execution revision.** It named Execution LLD rev 1.183; relative dates are Execution LLD rev 1.184. |
 | 1.113 | 2026-12-16 | **A calling service reads a workflow and a version's nodes on the internal API** (§3.4, §3.4.3). `GET /api/v1/internal/workflows/:id` and `GET /api/v1/internal/workflows/:id/versions/:version_id/nodes` answer the bodies of the public routes to a system caller, for the tenant of the `tenant_id` query. The Tender Service's jobs act for a tenant with no user and could not use the public routes. The mesh policy gains the route group `workflow-reads`, which admits the Tender Service. The request log of an internal read names the tenant it read. |
-| 1.114 | 2026-12-16 | **Go 1.27 and the current platform libraries** (§1.1). The service builds with Go 1.27.5 on `platform-gincommon/v2` v2.10.2, `platform-pgcommon/v2` v2.2.1 and `platform-events/v2` v2.5.0. CI and the release run OWASP Dependency-Check on `go.mod` and fail at CVSS 7. No route, schema or event changes. |
+| 1.114 | 2026-12-16 | **Go 1.27 and the current platform libraries** (§1.1). The service builds with Go 1.27.5 on `platform-gincommon/v2` v2.10.2, `platform-pgcommon/v2` v2.2.1 and `platform-events/v2` v2.5.0. CI and the release run OWASP Dependency-Check on `go.mod` and fail at CVSS 7. The CI jobs are those of the IAM services, and the Execution Service's compatibility suite runs in the test job (§12.1). No route, schema or event changes. |
 ---
 
 ## Appendix E: Open Items
