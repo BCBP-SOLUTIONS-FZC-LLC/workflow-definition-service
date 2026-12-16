@@ -327,7 +327,7 @@ tenantID, userID, ok := mustCtx(c) // reads the identity RequireIdentity stored
 | `POST` | `/api/v1/workflows/:id/versions/:version_id/promote` | Admin | Rollback/rollforward active pointer |
 | `POST` | `/api/v1/workflows/:id/archive` | Admin | Archive workflow |
 | `POST` | `/api/v1/workflows/validate` | Any | Stateless BPMN validation |
-| `GET` | `/api/v1/workflows/:id/versions/:version_id/nodes` | Any | A published version's human tasks, module tasks included: node key, department, role level, default users |
+| `GET` | `/api/v1/workflows/:id/versions/:version_id/nodes` | Any | A published version's human tasks, module tasks included: node key, department, role level, default users, extras and successors |
 | `GET` | `/api/v1/workflows/:id/versions/:version_id/export` | Any | Download raw BPMN XML |
 | `GET` | `/api/v1/workflows/:id/versions/:version_id/diff/:target_version_id` | Any | Structural diff between two versions |
 | `GET` | `/api/v1/workflows/:id/versions/:version_id/validation` | Any | Re-run the structural validator against a stored version |
@@ -351,7 +351,7 @@ tenantID, userID, ok := mustCtx(c) // reads the identity RequireIdentity stored
 | `POST` | `/api/v1/internal/events` | Internal | Ingest a domain-event envelope from the shared workflow-events consumer (`DepartmentMembershipRevoked`, `MembershipRevoked`, and the tenant offboarding events `TenantMembershipsPurged` and `TenantStateChanged`) |
 | `GET` | `/api/v1/internal/workflow-versions/:version_id/compiled-plan` | Internal | A version and its stored compiled plan, read by the Execution Service |
 | `GET` | `/api/v1/internal/workflows/:id` | Internal | A workflow and its newest versions, read by the Tender Service |
-| `GET` | `/api/v1/internal/workflows/:id/versions/:version_id/nodes` | Internal | The human tasks and outside waits of a published version, read by the Tender Service |
+| `GET` | `/api/v1/internal/workflows/:id/versions/:version_id/nodes` | Internal | The human tasks (with extras and successors) and outside waits of a published version, read by the Tender Service |
 | `GET` | `/api/v1/internal/connector-aliases` | Internal | List the REST-call connector aliases, read by the connector worker |
 | `POST`, `DELETE` | `/api/v1/internal/connector-aliases/rest`, `/api/v1/internal/connector-aliases/rest/:alias` | Internal | Create, update or delete a REST-call connector alias |
 

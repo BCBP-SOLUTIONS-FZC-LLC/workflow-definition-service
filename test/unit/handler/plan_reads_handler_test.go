@@ -28,6 +28,7 @@ func TestGetVersionNodes_OK(t *testing.T) {
 				Key: "CA_Eng::Process_Review/Review_Task", NodeID: "Review_Task", Name: "Review", StageType: "review", Role: "reviewer",
 				DepartmentID: "CA_Eng::Process_Review", DepartmentLabel: "Engineering", IAMDepartmentID: "2200a5ae-2466-54f7-a1d8-243106e05705",
 				DefaultUserIDs: []string{"018f2d3c-0000-7000-8000-0000000000a1"},
+				Extras:         map[string]string{"tier": "review"}, Successors: []string{"Ops/Receive_Bid"},
 			}},
 			Waits: []service.PlanWait{
 				{Key: "Ops/Receive_Bid", Kind: service.WaitReceiveTask, Message: "bid-received"},
@@ -43,7 +44,8 @@ func TestGetVersionNodes_OK(t *testing.T) {
 	    "node_key": "CA_Eng::Process_Review/Review_Task", "node_id": "Review_Task", "name": "Review",
 	    "stage_type": "review", "role_level": "reviewer",
 	    "department": {"id": "CA_Eng::Process_Review", "label": "Engineering", "iam_department_id": "2200a5ae-2466-54f7-a1d8-243106e05705"},
-	    "default_user_ids": ["018f2d3c-0000-7000-8000-0000000000a1"]
+	    "default_user_ids": ["018f2d3c-0000-7000-8000-0000000000a1"],
+	    "extras": {"tier": "review"}, "successors": ["Ops/Receive_Bid"]
 	  }],
 	  "waits": [
 	    {"key": "Ops/Receive_Bid", "kind": "receive_task", "message": "bid-received"},

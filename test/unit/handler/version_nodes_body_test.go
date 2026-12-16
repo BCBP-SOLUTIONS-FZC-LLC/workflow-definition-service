@@ -72,6 +72,8 @@ func TestGetVersionNodes_StageWithoutDefaultAssignees_HasAnEmptyListNotNull(t *t
 	assert.JSONEq(t, `[]`, string(body.Nodes[0]["default_user_ids"]))
 	assert.JSONEq(t, `[]`, string(body.Nodes[1]["default_user_ids"]))
 	assert.JSONEq(t, `["u-1","u-2"]`, string(body.Nodes[2]["default_user_ids"]))
+	assert.JSONEq(t, `{}`, string(body.Nodes[0]["extras"]))
+	assert.JSONEq(t, `[]`, string(body.Nodes[0]["successors"]))
 }
 
 func sgDStoredPlan(t *testing.T, c dsl.CompiledCollaboration) *domain.WorkflowVersion {

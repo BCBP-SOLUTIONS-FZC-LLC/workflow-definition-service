@@ -1953,7 +1953,7 @@ Complete JSON schemas, parameter rules, and data structures are maintained in th
 - **GET** `/workflows/:id/versions/:version_id/nodes`
 - **Semantics**: Lists the nodes of a `PUBLISHED` or `ARCHIVED` version, read from its stored compiled plan with its calls expanded (`dsl.ExpandCalls`, workflow-models LLD §2.6). A node is a stage of the expanded main plan for which `StageDef.CreatesHumanTask()` holds, in a department that is not ignored: the stages the Execution Service checks for eligibility at instance start and keys in `override_map` (`execution_service.md` §5.5). Nodes come in plan order: department by department, a workflow's own lane segments first, then each call's departments in the order the calls are expanded. A department is a lane segment (§4.2): a task where the flow returns to a lane has the key `<lane>~<n>/<task id>`. Segments are numbered in compile order, so a version that adds a task earlier in a lane, or a branch, can renumber an unchanged task's key: node keys are read per version, never carried from one version to the next.
   The same read lists the version's **waits**: the receive tasks and message boundaries of the expanded main plan that no send task of the plan feeds (`dsl.ExternalWaits`, workflow-models LLD §2.6). Only an outside party's answer completes such a wait, and the Execution Service takes that answer by the wait's key (`execution_service.md` §5.11). Waits come in plan order.
-- **Who reads it**: the Tender Service maps a Deliverable's Sections to a workflow's nodes and may name a different assignee per node when it starts the workflow (Tender HLD §6.3, §12.4), and reads the waits to know which instance steps an outside party's answer completes; the workflow UI renders the start-time assignee form from it.
+- **Who reads it**: the Tender Service maps a Deliverable's Sections to a workflow's nodes and may name a different assignee per node when it starts the workflow (Tender HLD §6.3, §12.4), matches a node's `extras` to a Deliverable's tiers, finds the node after a Deliverable in `successors`, and reads the waits to know which instance steps an outside party's answer completes; the workflow UI renders the start-time assignee form from it.
 - **Response (`200 OK`)**:
 
   ```json
@@ -1967,7 +1967,9 @@ Complete JSON schemas, parameter rules, and data structures are maintained in th
         "stage_type": "review",
         "role_level": "reviewer",
         "department": { "id": "CA_Eng::Process_Review", "label": "Engineering", "iam_department_id": "2200a5ae-…" },
-        "default_user_ids": ["018f2d3c-…"]
+        "default_user_ids": ["018f2d3c-…"],
+        "extras": { "tier": "review" },
+        "successors": ["CA_Eng::Process_Review/Approve_Task"]
       }
     ],
     "waits": [
@@ -1980,9 +1982,19 @@ Complete JSON schemas, parameter rules, and data structures are maintained in th
   A wait's `key` is the receive task's node key, or, for a message boundary, `dsl.BoundaryWaitKey(host, boundary id)`: the host stage's node key, or the id of the subprocess or call the boundary is attached to, then `#` and the boundary's BPMN id. `kind` is `receive_task` or `message_boundary`; `message` is the BPMN message name, for display. `waits` is an empty list when the plan has none.
 
   `node_key` is `dsl.NodeKey(department.id, stage)` (workflow-models LLD §2.3), the key the Execution Service accepts in `override_map`. A module task's `department.id` is call-scoped (`<call id>::<department>`), and its `label` and `iam_department_id` are those of the lane the call binds it to. `default_user_ids` are the users the published version assigns when the start request names none for the node.
+
+  `extras` are the properties authored on the task (`<zeebe:property>`), by name, and an empty object when there are none. The service does not interpret them. A `tier` property names the approval tier the task serves, and the Tender Service matches it to a Deliverable's tiers.
+
+  `successors` are the node keys of the steps that follow the node on the forward flow. A caller that forces an instance past a node takes its target from them:
+  1. Within a department the successor is the next stage. After the last stage it is the first stage of the step that follows.
+  2. After an exclusive or parallel split there is one successor per branch, in branch order. A branch with no step of its own gives the step after the join.
+  3. The last step of a parallel branch has the step after the join as its successor. The Execution Service refuses a force-forward to it while the parallel step is open (`execution_service.md` §5.10).
+  4. A flow that reverts to earlier work gives no successor, and a boundary path is no successor of its host. The steps inside a boundary path have their own successors, and its last step has none.
+  5. A successor can be a connector, send or receive step. `nodes` lists only human tasks, so such a key is not in it.
+  6. The list is empty when the path ends at the node.
 - **Response (`409 Conflict`, `INVALID_VERSION_STATUS`)**: the version is a `DRAFT`, which has no stored plan.
 - **Response (`404 Not Found`)**: no such version under this workflow.
-- **Implementation**: the version read, then the stored plan's expanded main plan (§7.5), a walk of its departments, and `dsl.ExternalWaits` over the expanded collaboration. Nothing is written.
+- **Implementation**: the version read, then the stored plan's expanded main plan (§7.5), a walk of its departments, a walk of its steps for the successors, and `dsl.ExternalWaits` over the expanded collaboration. Nothing is written.
 
 #### 3.3.13 Export Workflow BPMN
 
@@ -5174,6 +5186,7 @@ Developer documentation is the repository's Markdown: `README.md`, `ARCHITECTURE
 | 1.112 | 2026-12-04 | **Revision 1.111 cites the right Execution revision.** It named Execution LLD rev 1.183; relative dates are Execution LLD rev 1.184. |
 | 1.113 | 2026-12-16 | **A calling service reads a workflow and a version's nodes on the internal API** (§3.4, §3.4.3). `GET /api/v1/internal/workflows/:id` and `GET /api/v1/internal/workflows/:id/versions/:version_id/nodes` answer the bodies of the public routes to a system caller, for the tenant of the `tenant_id` query. The Tender Service's jobs act for a tenant with no user and could not use the public routes. The mesh policy gains the route group `workflow-reads`, which admits the Tender Service. The request log of an internal read names the tenant it read. |
 | 1.114 | 2026-12-16 | **Go 1.27 and the current platform libraries** (§1.1). The service builds with Go 1.27.5 on `platform-gincommon/v2` v2.10.2, `platform-pgcommon/v2` v2.2.1 and `platform-events/v2` v2.5.0. CI and the release run OWASP Dependency-Check on `go.mod` and fail at CVSS 7. The CI jobs are those of the IAM services, and the Execution Service's compatibility suite runs in the test job (§12.1). No route, schema or event changes. |
+| 1.115 | 2026-12-16 | **The nodes read returns each node's extras and successors** (§3.3.12.2, §3.4.3). Each node of a published version carries `extras`, the properties authored on its task, and `successors`, the node keys that follow it on the forward flow, on the public and the internal route. The Tender Service reads a node's tier from `extras` and finds the step after a Deliverable in `successors`. The designer guide states that the back flow of an approve and reject loop needs a condition, because the Execution Service picks a gateway's path from the task result alone. |
 ---
 
 ## Appendix E: Open Items

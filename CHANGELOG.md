@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added (2026-12-16 — extras and successors of a node, LLD rev 1.115)
+
+- **The nodes read returns `extras` and `successors` for each node,** on `GET /api/v1/workflows/{id}/versions/{version_id}/nodes` and on the internal route of the same name. `extras` holds the properties authored on the task, such as the `tier` the Tender Service matches to a Deliverable. `successors` holds the node keys that follow on the forward flow, so a caller can find the next step without the plan. Both are always present; an empty object or array when there are none.
+
+### Fixed (2026-12-16 — designer guide)
+
+- `docs/bpmn-designer-guide.md` said that an approve and reject loop needs no condition. The flow that goes back needs one, such as `= decision = "reject"`: without it the gateway takes the first flow with no condition every time, whatever the reviewer decided.
+
 ### Changed (2026-12-16 — Go 1.27.5 and the platform libraries, LLD rev 1.114)
 
 - **Go 1.27.5** builds and tests the service, with golangci-lint v2.16.0 and govulncheck v1.11.0.
