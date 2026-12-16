@@ -81,7 +81,7 @@ jobs:
       - name: Lint
         uses: golangci/golangci-lint-action@v7
         with:
-          version: v2.12.2
+          version: v2.16.0
           args: --timeout=5m --build-tags=integration
 
       - name: Platform library guards (database, events, outbox)
@@ -112,7 +112,7 @@ jobs:
         run: make contract-check
 
       - name: Vulnerability check
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./internal/... ./cmd/...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./internal/... ./cmd/...
 
       - name: Dockerfile base-image pin check
         run: .github/scripts/dockerfile-pin-check.sh

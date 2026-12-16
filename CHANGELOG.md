@@ -8,6 +8,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Changed (2026-12-16 — Go 1.27.5 and the platform libraries, LLD rev 1.114)
+
+- **Go 1.27.5** builds and tests the service, with golangci-lint v2.16.0 and govulncheck v1.11.0.
+- **`platform-gincommon` v2.8.0 → v2.10.2, `platform-pgcommon` v2.1.0 → v2.2.1 and `platform-events` v2.4.0 → v2.5.0.** gincommon v2.10.2 names the JSON field in `validationErrors` whatever the order the types are built in; pgcommon v2.2.1 refreshes its dependencies, with pgx v5.13.0. This service uses only the envelope of platform-events, which is unchanged.
+
+### Security (2026-12-16 — OWASP Dependency-Check)
+
+- **CI runs OWASP Dependency-Check on `go.mod`** (`validate-dependencies.yml`), as the platform libraries do. A finding of CVSS 7 or above fails the pull request, `main` and the release. A suppression lives only in `config/dependency-check-suppressions.xml`, one CVE at a time, with its reason, owner and an expiry of 16 March 2027. It needs the organization secret `NVD_API_KEY`; a pull request without access to it is skipped with a notice.
+
 ### Security (2026-12-16 — Go 1.26.12 and golang.org/x/net v0.64.0)
 
 - `golang.org/x/net` v0.63.0 → v0.64.0 for CVE-2026-97044 and CVE-2026-97047, and Go 1.26.11 → 1.26.12 for GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052 in the standard library. The build image's digest moves to Go 1.26.12.

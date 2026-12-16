@@ -102,8 +102,8 @@ func TestE2E_ATenantCreateWaitsForAnUnfinishedGlobalCreateOfItsProcessIDAndIsRef
 		select {
 		case err := <-tenantDone:
 			close(held.release)
-			<-globalDone
-			t.Fatalf("the tenant create finished (%v) while a global create of the same process id was unfinished; it must wait for it", err)
+			globalErr := <-globalDone
+			t.Fatalf("the tenant create finished (%v) while a global create of the same process id was unfinished (it ended with %v); it must wait for it", err, globalErr)
 		case <-poll.C:
 		}
 	}

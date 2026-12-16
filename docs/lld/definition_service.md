@@ -30,14 +30,14 @@ The **Workflow Definition Service** acts as the design-time control plane for th
 
 ### 1.1 Technical Stack
 
-- **Language**: Go 1.26
+- **Language**: Go 1.27
 - **HTTP Framework**: Gin (REST APIs)
-- **Shared Middleware Library**: `platform-gincommon/v2` v2.3.0 — the only path for logs, metrics and traces: correlation IDs, OTel HTTP/gRPC spans, the `platform_http_*` Prometheus series, structured Zap logging, panic recovery, gateway header authentication, tenant context propagation, per-route RBAC, per-request timeout middleware, and graceful telemetry shutdown. See §1.6 for the full middleware integration.
+- **Shared Middleware Library**: `platform-gincommon/v2` v2.10.2 — the only path for logs, metrics and traces: correlation IDs, OTel HTTP/gRPC spans, the `platform_http_*` Prometheus series, structured Zap logging, panic recovery, gateway header authentication, tenant context propagation, per-route RBAC, per-request timeout middleware, and graceful telemetry shutdown. See §1.6 for the full middleware integration.
 - **Database**: PostgreSQL (schema: `workflow_definition`)
-- **Database Driver**: `platform-pgcommon/v2 v2.0.1` — wraps `github.com/jackc/pgx/v5` with RLS GUC injection (`app.tenant_id`, `app.user_id`, `app.tenant_roles`), slow-query logging, OTel tracing, Prometheus pool metrics, transaction helpers, pool health check, and a golang-migrate-based `migrate.Runner`. See §1.7 for the full integration.
+- **Database Driver**: `platform-pgcommon/v2` v2.2.1 — wraps `github.com/jackc/pgx/v5` with RLS GUC injection (`app.tenant_id`, `app.user_id`, `app.tenant_roles`), slow-query logging, OTel tracing, Prometheus pool metrics, transaction helpers, pool health check, and a golang-migrate-based `migrate.Runner`. See §1.7 for the full integration.
 - **Database Tooling**: `sqlc` for type-safe query generation, `platform-pgcommon/v2 migrate.Runner` for schema migrations.
 - **Distributed Cache / Store**: Valkey 8.0 (Redis-compatible), via `github.com/redis/go-redis/v9`. Used for: compiled-plan caching, idempotency key deduplication (`Idempotency-Key` header), and distributed draft-edit locking (prevents concurrent draft overwrites between sessions).
-- **Events**: this service publishes none and keeps no outbox. `platform-events/v2` v2.2.1 supplies only the typed envelope that inbound events arrive in. The Definition Service is **API-only on the inbound path** and runs no SQS consumer. Inbound events (`DepartmentMembershipRevoked`, `MembershipRevoked`, `TenantMembershipsPurged`, `TenantStateChanged`) are consumed by the **shared workflow-events consumer** service, which forwards them over HTTP to `POST /api/v1/internal/events`. See §1.8 for the full integration.
+- **Events**: this service publishes none and keeps no outbox. `platform-events/v2` v2.5.0 supplies only the typed envelope that inbound events arrive in. The Definition Service is **API-only on the inbound path** and runs no SQS consumer. Inbound events (`DepartmentMembershipRevoked`, `MembershipRevoked`, `TenantMembershipsPurged`, `TenantStateChanged`) are consumed by the **shared workflow-events consumer** service, which forwards them over HTTP to `POST /api/v1/internal/events`. See §1.8 for the full integration.
 - **Structured Logging**: `go.uber.org/zap` via `platform-gincommon/v2/pkg/logger` — used by middleware chain and all application code. See `coding_style_rules.md §5.1`.
 - **Mocks**: `go.uber.org/mock` (GoMock / `mockgen`) — generates mocks for all `core/port/` interfaces. See §1.5.3.
 
@@ -433,7 +433,7 @@ Tracing starts once at startup, before the metrics identity is fixed and before 
 5. The service waits for the violation exporter and the tenant purger to return, so neither is mid-query when the pools close; steps 4 and 5 are together bounded by one `SHUTDOWN_GRACE` (default 30 s), and a worker still running when it ends is logged at Warn
 6. DB pools: each drains within its own `SHUTDOWN_POOL_DRAIN_TIMEOUT` (default 10 s), the application pool first, then the system pool
 7. Valkey client closed
-8. gincommon.Shutdown(logger)   — flushes OTel HTTP spans + Zap buffer (platform-gincommon/v2 v2.3.0)
+8. gincommon.Shutdown(logger)   — flushes OTel HTTP spans + Zap buffer (platform-gincommon/v2)
 ```
 
 Tracing and the log buffer flush last, so spans written while the pools drain are exported. The sequence drains and closes both pools. The drain delay, the grace and two pool drains stay within the pod's termination grace period (5 + 30 + 2 x 10 s against 60 s). A listener that fails to bind or stops with an error marks the service draining and stops it at once, without waiting for `SHUTDOWN_DRAIN_DELAY`, then runs the remaining shutdown steps, and the process exits non-zero; a panic in a long-lived goroutine is recovered and logged, and does not stop the others. The violation exporter and the tenant purger are restarted one second after a panic; a panic in any other long-lived goroutine is logged and the goroutine is not restarted. The startup role check tolerates a schema that is not migrated yet.
@@ -5170,6 +5170,7 @@ Developer documentation is the repository's Markdown: `README.md`, `ARCHITECTURE
 | 1.111 | 2026-12-03 | **A task's due and follow-up dates may be relative to the instance's base date** (§3.1.4 code 45). The validator accepts a `dueDate` or `followUpDate` that is an RFC 3339 date-time or an ISO 8601 duration with an optional sign, such as `-P5D` or `PT4H`, which the Execution Service measures from the base date of the instance (Execution LLD rev 1.184). Any other value is still refused with `INVALID_TASK_SCHEDULE`, whose message names both forms. |
 | 1.112 | 2026-12-04 | **Revision 1.111 cites the right Execution revision.** It named Execution LLD rev 1.183; relative dates are Execution LLD rev 1.184. |
 | 1.113 | 2026-12-16 | **A calling service reads a workflow and a version's nodes on the internal API** (§3.4, §3.4.3). `GET /api/v1/internal/workflows/:id` and `GET /api/v1/internal/workflows/:id/versions/:version_id/nodes` answer the bodies of the public routes to a system caller, for the tenant of the `tenant_id` query. The Tender Service's jobs act for a tenant with no user and could not use the public routes. The mesh policy gains the route group `workflow-reads`, which admits the Tender Service. The request log of an internal read names the tenant it read. |
+| 1.114 | 2026-12-16 | **Go 1.27 and the current platform libraries** (§1.1). The service builds with Go 1.27.5 on `platform-gincommon/v2` v2.10.2, `platform-pgcommon/v2` v2.2.1 and `platform-events/v2` v2.5.0. CI and the release run OWASP Dependency-Check on `go.mod` and fail at CVSS 7. No route, schema or event changes. |
 ---
 
 ## Appendix E: Open Items

@@ -8,7 +8,7 @@ Thank you for contributing! This guide covers the local development workflow, te
 
 | Tool | Install |
 | ------ | --------- |
-| Go 1.26+ | [go.dev/dl](https://go.dev/dl) |
+| Go 1.27.5+ | [go.dev/dl](https://go.dev/dl) |
 | Docker (for integration tests) | [docs.docker.com](https://docs.docker.com/get-docker/) |
 | Private module access | See below |
 

@@ -3,7 +3,7 @@
 The design-time control plane of the BCBP Workflow Engine: it parses, validates, versions and serves BPMN workflow templates.
 
 **Repository:** `github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service`  
-**Module:** Go 1.26.10 · private module · a containerised microservice not yet deployed to any live environment
+**Module:** Go 1.27.5 · private module · a containerised microservice not yet deployed to any live environment
 
 ---
 
@@ -460,7 +460,7 @@ This service ships a container image and a Helm chart (`deploy/helm/`) for runni
 
 ### Container image
 
-Multi-stage `Dockerfile`: a `golang:1.26-alpine` builder (private-module access via a BuildKit secret, `GOPRIVATE`-aware) compiles a stripped, trimmed static binary, copied into a `gcr.io/distroless/static-debian12:nonroot` runtime — no shell, no package manager, runs as UID `65532` by default. Both base images are pinned by digest (`make pin-base-images` refreshes them; tracked in `.docker-digests`).
+Multi-stage `Dockerfile`: a `golang:1.27-alpine` builder (private-module access via a BuildKit secret, `GOPRIVATE`-aware) compiles a stripped, trimmed static binary, copied into a `gcr.io/distroless/static-debian12:nonroot` runtime — no shell, no package manager, runs as UID `65532` by default. Both base images are pinned by digest (`make pin-base-images` refreshes them; tracked in `.docker-digests`).
 
 ```bash
 make docker-build              # builds workflow-definition-service:local (requires GO_PRIVATE_TOKEN)
@@ -593,7 +593,7 @@ See [ARCHITECTURE.md § BPMN Compiler](ARCHITECTURE.md#bpmn-compiler) for the fu
 
 | | |
 | --- | --- |
-| Language | Go 1.26 |
+| Language | Go 1.27.5 |
 | HTTP | Gin + `platform-gincommon` (OTel, Prometheus, Zap, auth) |
 | Database | PostgreSQL 18 · pgx/v5 · sqlc · golang-migrate · `platform-pgcommon` (pool & RLS) |
 | Cache / locks | Valkey 9 · go-redis/v9 |
@@ -799,7 +799,7 @@ psql "postgresql://workflow_definition_app:devpassword@localhost:6432/pgbouncer"
 
 ## CI
 
-Pull requests and pushes run `ci.yml`: a `ci-gate` job skips draft pull requests and those labelled `skip-ci`, then code generation, `validate-quality` (format, tidy, vet, lint, metrics-lint, govulncheck, the chart check, the contract and breaking-change gates and the Dockerfile pin check), `validate-test` (unit and integration tests with a merged coverage gate, and a `compat` job that checks out the Execution Service's `feat/service` branch and runs its compatibility suite, which builds this checkout's binary and drives it against Execution's real API and worker), a container image build, a Trivy scan and a smoke test. Pull requests that change only Markdown or `docs/` skip CI. `changelog-check.yml` requires a CHANGELOG entry on every pull request that touches `internal/`, `api/` or `cmd/`, and `pr-summary` keeps one comment on the pull request current.
+Pull requests and pushes run `ci.yml`: a `ci-gate` job skips draft pull requests and those labelled `skip-ci`, then code generation, `validate-quality` (format, tidy, vet, lint, metrics-lint, govulncheck, the chart check, the contract and breaking-change gates and the Dockerfile pin check), `validate-test` (unit and integration tests with a merged coverage gate, and a `compat` job that checks out the Execution Service's `feat/service` branch and runs its compatibility suite, which builds this checkout's binary and drives it against Execution's real API and worker), `validate-dependencies` (the OWASP Dependency-Check scan of `go.mod`, failing at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml`), a container image build, a Trivy scan and a smoke test. Pull requests that change only Markdown or `docs/` skip CI. `changelog-check.yml` requires a CHANGELOG entry on every pull request that touches `internal/`, `api/` or `cmd/`, and `pr-summary` keeps one comment on the pull request current.
 
 ## Versioning and releases
 
