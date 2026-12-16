@@ -1,0 +1,34 @@
+name: Generate code
+description: Sets up Go and private module access, then generates the sqlc and mock code that is not committed
+
+inputs:
+  go-private-token:
+    description: Token that reads the private Go modules
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+        cache: true
+        cache-dependency-path: |
+          go.sum
+          go.mod
+
+    - name: Configure private module access
+      shell: bash
+      env:
+        GO_PRIVATE_TOKEN: ${{ inputs.go-private-token }}
+      run: .github/scripts/configure-private-module-access.sh
+
+    - name: Cache Go tools
+      uses: actions/cache@v4
+      with:
+        path: .tools
+        key: ${{ runner.os }}-go-tools-${{ hashFiles('.github/scripts/generate-code.sh') }}
+
+    - name: Generate sqlc and mocks
+      shell: bash
+      run: .github/scripts/generate-code.sh

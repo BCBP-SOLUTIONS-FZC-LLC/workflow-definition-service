@@ -30,22 +30,21 @@ Never add a `replace` directive pointing to `./platform-libs/` — that director
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push/PR to main | generate → (validate-quality, validate-test, validate-dependencies (OWASP Dependency-Check), lint-dockerfile → build-image-cache, trivy, smoke) parallel → GHCR push (`sha-<short>`/branch tags) + Cosign sign (push only) → PR summary comment (PR only) |
-| `validate-quality.yml` | reusable (called by `ci.yml` and `release.yml`) | one `quality` job, from the caller's `generate` artifact: fmt, tidy, vet, lint, platform guards, metrics-lint, chart render, alert rule tests, the breaking-change report (warnings only), contract copy check, govulncheck, Dockerfile pin check |
-| `validate-test.yml` | reusable (called by `ci.yml` and `release.yml`) | downloads caller's `generate` artifact; arch-lint, unit + integration tests (testcontainers) with merged coverage (95% global + per-package floors) |
+| `ci.yml` | push/PR to main | (validate-quality, validate-test, validate-dependencies (OWASP Dependency-Check), build-image-cache (hadolint first)) parallel → trivy, smoke → GHCR push (`sha-<short>`/branch tags) + Cosign sign (push only) → PR summary comment (PR only) |
+| `validate-quality.yml` | reusable (called by `ci.yml` and `release.yml`) | one `quality` job: the CHANGELOG entry of a PR touching `internal/`, `api/` or `cmd/`, fmt, tidy, vet, lint, platform guards, metrics-lint, chart render, alert rule tests, the breaking-change report (warnings only), contract copy check, govulncheck, Dockerfile pin check, Execution's compatibility suite against this checkout |
+| `validate-test.yml` | reusable (called by `ci.yml` and `release.yml`) | arch-lint, unit + integration tests (testcontainers) with merged coverage (95% global + per-package floors) |
 | `release.yml` | push `v*` tags | changelog-gate (a CHANGELOG entry for the tag) → generate → validate-quality + validate-test + validate-dependencies → build (binary) → docker (semver-tagged image + Cosign sign) → gh release |
-| `changelog-check.yml` | PR touching `internal/`, `api/`, `cmd/` | fails unless `CHANGELOG.md` was also updated |
 
 Branch protection required checks come from **two active GitHub rulesets** that both apply to this repo:
 
-- **Org-wide** (`protect-main-branch`, applies to all BCBP repos): `Build image (cache)`, `Lint Dockerfile`, `Trivy CVE scan`, `Smoke tests`, `Validate / Quality / quality`, `Validate / Test / test`, `PR summary` — all satisfied by real job names as of this restructure.
+- **Org-wide** (`protect-main-branch`, applies to all BCBP repos): `Build image (cache)`, `Trivy CVE scan`, `Smoke tests`, `Validate / Quality / quality`, `Validate / Test / test`, `PR summary` — all satisfied by real job names as of this restructure.
 - **Repo-specific** (this repo only): `Test`, `Build`, `Iint`, `vet`, `coverage` — stale, predates the validate-quality/validate-test consolidation. None of its 5 entries match a real job name anymore:
   - `Test`/`vet`/`coverage` haven't matched anything since that consolidation.
   - `Build` stopped matching once the standalone compile-only `Build` job was removed (redundant with `build-image-cache`'s Docker build — matches `iam`, which has no equivalent job at all).
   - `Iint` stopped matching once the standalone integration-test job was folded into `validate-test.yml`'s `test` job (matches `iam`, which has no separate integration-test job either — see below).
   - Whether this stale ruleset needs cleanup is a separate branch-protection admin decision, not resolved here.
 
-`validate-quality.yml` and `validate-test.yml` are reusable workflows that download the caller's `generate` job's `generated` artifact (sqlc/mocks) rather than each regenerating it — `ci.yml` and `release.yml` both run their own `generate` job first and pass it downstream via `actions/upload-artifact`/`download-artifact`. Codegen now runs once per CI/release run instead of three times.
+The generated sqlc and mock code is not committed. Every `ci.yml` job that compiles generates it with the local action `.github/actions/generate-code`, so no separate job or check exists for it; `release.yml` keeps a `generate` job whose artifact its build and image jobs download. A pull request shows the required checks and `Validate / Dependencies / dependency-scan` only: a new check is a step of an existing job.
 
 `validate-test.yml`'s **architecture lint** step (`go-arch-lint check --project-path .`) enforces the Clean Architecture import direction rules from `.go-arch-lint.yml`.
 
