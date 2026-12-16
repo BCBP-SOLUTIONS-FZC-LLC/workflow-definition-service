@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added (2026-12-16 — internal workflow reads, LLD rev 1.113)
+
+- **A calling service reads a workflow and a version's nodes on the internal API.** `GET /api/v1/internal/workflows/{id}` and `GET /api/v1/internal/workflows/{id}/versions/{version_id}/nodes` answer the bodies of the public routes to a system caller, with the tenant from the `tenant_id` query. The Tender Service's jobs act for a tenant with no user, so the public routes refuse them.
+- **Chart.** `authorizationPolicy.internalRoutes` gains the group `workflow-reads`, which admits the Tender Service's service account. Its pods were already in `networkPolicy.allowedCallers`. An environment that replaces the `internalRoutes` list adds the group, or the mesh refuses the reads.
+
 ### Changed (2026-12-04 — Execution contract copy)
 
 - Docs only: the copy of the Execution Service's internal API contract (`api/contracts/execution-internal-openapi.yaml`) follows the Execution Service's branch `feat/tender-engine-calls` at commit 9b6c53e, which adds the internal instance routes for a calling service. The Definition Service's calls to it are unchanged and the contract test against the copy passes.

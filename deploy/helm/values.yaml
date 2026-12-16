@@ -196,8 +196,9 @@ networkPolicy:
         app.kubernetes.io/name: workflow-execution-service
     - podSelector:
         app.kubernetes.io/name: workflow-events-consumer
-    # The alias writer (Tender), in its own namespace. PLACEHOLDER, confirm with Platform:
-    # the namespace and the pod label, as for the connector-alias-write group below.
+    # The Tender Service (API pods and jobs) reads workflows and writes the aliases, from its own
+    # namespace. PLACEHOLDER, confirm with Platform: the namespace and the pod label, as for the
+    # workflow-reads and connector-alias-write groups below.
     - podSelector:
         app.kubernetes.io/name: tender-service
       namespaceSelector:
@@ -280,6 +281,14 @@ authorizationPolicy:
           serviceAccount: workflow-execution-service-api
         - namespace: workflow-app
           serviceAccount: workflow-execution-service-worker
+    # The Tender Service reads a workflow and a version's nodes, its jobs included: they act for a
+    # tenant with no user, so the public routes do not serve them.
+    - name: workflow-reads
+      paths:
+        - /api/v1/internal/workflows/*
+      callers:
+        - namespace: tender-app
+          serviceAccount: tender-service
     # The Execution connector worker lists the aliases at start (GET). Istio matches a path pattern
     # "/x/*" below "/x/" only, never "/x" itself, so the list route is its own exact path here and the
     # write group below takes the sub-paths. A method rule is not used: no other route has this path.

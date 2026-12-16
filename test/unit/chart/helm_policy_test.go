@@ -178,6 +178,7 @@ func defaultInternalRules() []wantRule {
 			principal("workflow-app", "workflow-execution-service-api"),
 			principal("workflow-app", "workflow-execution-service-worker"),
 		}, []string{"/api/v1/internal/workflow-versions/*"}},
+		{"workflow-reads", []string{principal("tender-app", "tender-service")}, []string{"/api/v1/internal/workflows/*"}},
 		{"connector-alias-read", []string{principal("workflow-app", "workflow-execution-service-connector-worker")}, []string{"/api/v1/internal/connector-aliases"}},
 		{"connector-alias-write", []string{principal("tender-app", "tender-service")}, []string{"/api/v1/internal/connector-aliases/*"}},
 	}
@@ -299,7 +300,7 @@ func TestHelmAuthorizationPolicy_TheRuleCheckCatchesPrincipalsAndPathsSplitAcros
 	})
 	t.Run("a caller listed for the wrong group", func(t *testing.T) {
 		wrong := append([]wantRule(nil), want...)
-		wrong[2] = wantRule{"connector-alias-read", []string{principal("tender-app", "tender-service")}, want[2].paths}
+		wrong[3] = wantRule{"connector-alias-read", []string{principal("tender-app", "tender-service")}, want[3].paths}
 
 		assert.NotEmpty(t, policyProblems(p.Spec.Rules, wrong))
 	})
@@ -590,6 +591,8 @@ func TestHelmAuthorizationPolicy_EveryInternalRouteBelongsToExactlyOneGroup(t *t
 	expectedGroup := map[string]string{
 		"POST " + internalPrefix + "/events":                                "events",
 		"GET " + internalPrefix + "/workflow-versions/sample/compiled-plan": "compiled-plans",
+		"GET " + internalPrefix + "/workflows/sample":                       "workflow-reads",
+		"GET " + internalPrefix + "/workflows/sample/versions/sample/nodes": "workflow-reads",
 		"GET " + internalPrefix + "/connector-aliases":                      "connector-alias-read",
 		"POST " + internalPrefix + "/connector-aliases/rest":                "connector-alias-write",
 		"DELETE " + internalPrefix + "/connector-aliases/rest/sample":       "connector-alias-write",

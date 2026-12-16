@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -68,7 +69,27 @@ func (h *Handler) GetVersionNodes(c *gin.Context) {
 	if !ok {
 		return
 	}
-	n, err := h.versions.Nodes(c.Request.Context(), tenantID, workflowID, versionID)
+	h.writeVersionNodes(c.Request.Context(), c, tenantID, workflowID, versionID)
+}
+
+func (h *Handler) GetInternalVersionNodes(c *gin.Context) {
+	workflowID, ok := parseUUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	versionID, ok := parseUUIDParam(c, "version_id")
+	if !ok {
+		return
+	}
+	ctx, tenantID, ok := internalTenantCtx(c)
+	if !ok {
+		return
+	}
+	h.writeVersionNodes(ctx, c, tenantID, workflowID, versionID)
+}
+
+func (h *Handler) writeVersionNodes(ctx context.Context, c *gin.Context, tenantID, workflowID, versionID uuid.UUID) {
+	n, err := h.versions.Nodes(ctx, tenantID, workflowID, versionID)
 	if err != nil {
 		errResponse(c, err)
 		return
