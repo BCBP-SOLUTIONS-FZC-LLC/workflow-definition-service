@@ -21,6 +21,8 @@ type PlanNode struct {
 	DepartmentLabel string
 	IAMDepartmentID string
 	DefaultUserIDs  []string
+	Extras          map[string]string
+	Successors      []string
 }
 
 type WaitKind string
@@ -59,16 +61,18 @@ func (s *VersionService) Nodes(ctx context.Context, tenantID, workflowID, versio
 		return nil, fmt.Errorf("version %s: %w", v.ID, err)
 	}
 	out := &VersionNodes{Version: v}
+	successors := planSuccessors(main)
 	for _, d := range main.Departments {
 		for i := range d.Stages {
 			st := &d.Stages[i]
 			if !st.CreatesHumanTask() {
 				continue
 			}
+			key := dsl.NodeKey(d.ID, st)
 			out.Nodes = append(out.Nodes, PlanNode{
-				Key: dsl.NodeKey(d.ID, st), NodeID: st.NodeID, Name: st.Name, StageType: st.Type, Role: st.Role,
+				Key: key, NodeID: st.NodeID, Name: st.Name, StageType: st.Type, Role: st.Role,
 				DepartmentID: d.ID, DepartmentLabel: d.Label, IAMDepartmentID: d.IAMDepartmentID,
-				DefaultUserIDs: st.DefaultAssignees,
+				DefaultUserIDs: st.DefaultAssignees, Extras: st.Extras, Successors: successors[key],
 			})
 		}
 	}

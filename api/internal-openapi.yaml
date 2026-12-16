@@ -363,7 +363,7 @@ components:
         One human task of a published version's expanded main plan. node_key is
         dsl.NodeKey(department.id, stage), the key the Execution Service accepts
         in override_map.
-      required: [node_key, node_id, stage_type, role_level, department, default_user_ids]
+      required: [node_key, node_id, stage_type, role_level, department, default_user_ids, extras, successors]
       properties:
         node_key:   { type: string, example: "CA_Eng::Process_Review/Review_Task", description: "The node's key: its department id and node id joined by `/`." }
         node_id:    { type: string, example: Review_Task, description: "The BPMN element id of the task." }
@@ -385,6 +385,25 @@ components:
           type: array
           description: The users the version assigns when the start request names none for this node. An empty array when there are none.
           items: { type: string, format: uuid }
+        extras:
+          type: object
+          description: >-
+            The properties authored on the task (zeebe:property), by name. The
+            service does not interpret them; `tier` is the one the Tender Service
+            matches to a Deliverable's tiers. An empty object when there are none.
+          additionalProperties: { type: string }
+          example: { tier: review }
+        successors:
+          type: array
+          description: >-
+            The node keys of the steps that follow this one on the forward flow:
+            one per branch after a gateway, in branch order, and the step after
+            the join for the last step of a parallel branch. A revert flow and a
+            boundary path are not followed. A successor can be an automatic step
+            or a receive task, which `nodes` does not list. An empty array when
+            the path ends here.
+          items: { type: string }
+          example: ["Engineering/Approve_Task"]
 
     PlanWait:
       type: object
@@ -432,6 +451,8 @@ components:
             role_level: reviewer
             department: { id: Engineering, label: Engineering, iam_department_id: 0198c0a2-5b1e-7c3d-8a11-2f4e6d9b7a10 }
             default_user_ids: [018f2d3c-0000-7000-8000-0000000000a1]
+            extras: { tier: review }
+            successors: ["Engineering/Approve_Task"]
         waits:
           - key: "Engineering/Prepare#Boundary_Withdraw"
             kind: message_boundary

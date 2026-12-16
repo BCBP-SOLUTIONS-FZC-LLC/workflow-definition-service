@@ -91,6 +91,7 @@ func newInternalReadFixture() *internalReadFixture {
 		nodes: &service.VersionNodes{Version: published, Nodes: []service.PlanNode{{
 			Key: "Eng/Review_Task", NodeID: "Review_Task", Name: "Review", StageType: "review", Role: "reviewer",
 			DepartmentID: "Eng", DepartmentLabel: "Engineering", IAMDepartmentID: uuid.NewString(),
+			Extras: map[string]string{"tier": "review"}, Successors: []string{"Eng/Approve_Task"},
 		}}},
 	}
 }

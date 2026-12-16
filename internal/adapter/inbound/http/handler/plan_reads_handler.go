@@ -17,13 +17,15 @@ type planNodeDeptResp struct {
 }
 
 type planNodeResp struct {
-	NodeKey        string           `json:"node_key"`
-	NodeID         string           `json:"node_id"`
-	Name           string           `json:"name,omitempty"`
-	StageType      string           `json:"stage_type"`
-	RoleLevel      string           `json:"role_level"`
-	Department     planNodeDeptResp `json:"department"`
-	DefaultUserIDs []string         `json:"default_user_ids"`
+	NodeKey        string            `json:"node_key"`
+	NodeID         string            `json:"node_id"`
+	Name           string            `json:"name,omitempty"`
+	StageType      string            `json:"stage_type"`
+	RoleLevel      string            `json:"role_level"`
+	Department     planNodeDeptResp  `json:"department"`
+	DefaultUserIDs []string          `json:"default_user_ids"`
+	Extras         map[string]string `json:"extras"`
+	Successors     []string          `json:"successors"`
 }
 
 type planWaitResp struct {
@@ -43,10 +45,14 @@ type versionNodesResp struct {
 func toVersionNodesResp(n *service.VersionNodes) versionNodesResp {
 	nodes := make([]planNodeResp, 0, len(n.Nodes))
 	for _, p := range n.Nodes {
+		extras := p.Extras
+		if extras == nil {
+			extras = map[string]string{}
+		}
 		nodes = append(nodes, planNodeResp{
 			NodeKey: p.Key, NodeID: p.NodeID, Name: p.Name, StageType: p.StageType, RoleLevel: p.Role,
 			Department:     planNodeDeptResp{ID: p.DepartmentID, Label: p.DepartmentLabel, IAMDepartmentID: p.IAMDepartmentID},
-			DefaultUserIDs: nonNil(p.DefaultUserIDs),
+			DefaultUserIDs: nonNil(p.DefaultUserIDs), Extras: extras, Successors: nonNil(p.Successors),
 		})
 	}
 	waits := make([]planWaitResp, 0, len(n.Waits))
