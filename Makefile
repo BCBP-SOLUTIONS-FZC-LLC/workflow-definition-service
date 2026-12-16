@@ -57,7 +57,6 @@ COVER_THRESHOLD    := 95  # target 97%; postgres adapter and generated pkgs excl
 # internal/adapter/inbound/http: AsyncAPI renderer is 500 lines of HTML template
 # logic only exercisable via a live dev server; swagger handlers are trivially tested.
 COVER_PKG_FLOORS   := cmd/stub/catalog:90 \
-                      cmd/stub/execution:94 \
                       cmd/stub/membership:94 \
                       internal/adapter/inbound/http:3 \
                       internal/adapter/outbound/http:85 \
@@ -193,7 +192,7 @@ SCENARIO_USER   ?= 018f2d3c-0000-7000-8000-0000000000a1
 SCHEMATHESIS_VERSION := 4.33.2
 FUZZ_SEED ?= 1
 
-## blackbox-up: Build and start the stack the black-box checks run against (Postgres, Valkey, the three stubs, the service)
+## blackbox-up: Build and start the stack the black-box checks run against (Postgres, Valkey, the real peers from their images, the service)
 blackbox-up:
 	@.github/scripts/blackbox-stack.sh up
 

@@ -1,0 +1,111 @@
+# The services the Definition Service calls, from their published images, for the black-box checks
+# and the smoke test (.github/scripts/peers.sh). The images are private: docker login ghcr.io with a
+# token that has read:packages. In CI each image grants this repository read access.
+#
+# Host ports: 8081 Org & Membership, 8083 Execution Service, 8084 Catalog Admin.
+name: workflow-definition-peers
+
+services:
+  postgres:
+    image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    environment:
+      POSTGRES_PASSWORD: postgres
+    tmpfs:
+      - /var/lib/postgresql
+    volumes:
+      - ./test/peers/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # Over TCP, which the temporary server of the init scripts does not listen on.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  valkey:
+    image: valkey/valkey:9.2-alpine
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  temporal:
+    image: temporalio/temporal:1.10.1
+    command: ["server", "start-dev", "--ip", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "temporal", "workflow", "list", "--address", "localhost:7233"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  catalog-admin:
+    image: ghcr.io/bcbp-solutions-fzc-llc/iam-catalog-admin:sha-6d8a202@sha256:b78ede33e727a25cd858842685499eab35152eed57b079c7f7e0e5bf4c5acf54
+    platform: linux/amd64
+    ports: ["8084:8081"]
+    environment:
+      APP_ENV: dev
+      APP_NAME: iam-catalog-admin
+      OBSERVABILITY_DOMAIN: iam
+      APP_PORT: "8081"
+      DATABASE_URL: postgres://catalog_admin_app:devpassword@postgres:5432/catalog_admin?sslmode=disable
+      VALKEY_URL: valkey:6379
+      OTEL_TRACES_EXPORTER: none
+    depends_on:
+      postgres: {condition: service_healthy}
+      valkey: {condition: service_healthy}
+
+  org-membership:
+    image: ghcr.io/bcbp-solutions-fzc-llc/iam-org-membership:sha-d29eb10@sha256:762024ec593372dbc5a570f7cc9937375d7737ee3a9461f41d3888605cd6dae1
+    platform: linux/amd64
+    ports: ["8081:8080"]
+    environment:
+      APP_ENV: dev
+      APP_NAME: iam-org-membership
+      OBSERVABILITY_DOMAIN: iam
+      APP_PORT: "8080"
+      DATABASE_URL: postgres://org_membership_app:devpassword@postgres:5432/org_membership?sslmode=disable
+      MIGRATION_DATABASE_URL: postgres://org_membership_migrator:devpassword@postgres:5432/org_membership?sslmode=disable
+      SYSTEM_DATABASE_URL: postgres://org_membership_migrator:devpassword@postgres:5432/org_membership?sslmode=disable
+      CATALOG_ADMIN_BASE_URL: http://catalog-admin:8081
+      VALKEY_URL: valkey:6379
+      OTEL_TRACES_EXPORTER: none
+      AWS_REGION: ap-south-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test # pragma: allowlist secret
+      AWS_EC2_METADATA_DISABLED: "true"
+    depends_on:
+      postgres: {condition: service_healthy}
+      valkey: {condition: service_healthy}
+      catalog-admin: {condition: service_started}
+
+  execution-migrate:
+    image: &execution ghcr.io/bcbp-solutions-fzc-llc/workflow-execution-service-server:0.2.0@sha256:cc988a286ddf2a0c842b9d85767ced4a5e7d88a26ab6c6ee8e5b2bdadfd924bd
+    platform: linux/amd64
+    command: ["migrate"]
+    environment: &execution-env
+      APP_ENV: dev
+      HTTP_PORT: "8080"
+      DATABASE_URL: postgres://wfexec:devpassword@postgres:5432/workflow_execution?sslmode=disable
+      MIGRATION_DATABASE_URL: postgres://wfexec:devpassword@postgres:5432/workflow_execution?sslmode=disable
+      VALKEY_ADDR: valkey:6379
+      TEMPORAL_HOST_PORT: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      AWS_USE_STUB: "true"
+      DEFINITION_SERVICE_URL: http://host.docker.internal:8080
+      ELIGIBILITY_BASE_URL: http://org-membership:8080
+      # The Token Service publishes no image yet; the routes the Definition Service calls do not reach it.
+      TOKEN_SERVICE_BASE_URL: http://127.0.0.1:1
+      OTEL_SDK_DISABLED: "true"
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  execution:
+    image: *execution
+    platform: linux/amd64
+    ports: ["8083:8080"]
+    environment: *execution-env
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      execution-migrate: {condition: service_completed_successfully}
+      valkey: {condition: service_healthy}
+      temporal: {condition: service_healthy}

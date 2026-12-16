@@ -10,9 +10,7 @@
 # Prerequisites (all must be running before this script):
 #   make docker-up                             # postgres + valkey + pgbouncer
 #   make migrate
-#   go run ./cmd/stub/execution &              # HTTP stub :8083 (internal API + /control)
-#   go run ./cmd/stub/membership &             # HTTP stub :8081
-#   go run ./cmd/stub/catalog &                # HTTP stub :8084 (plan table)
+#   .github/scripts/peers.sh up                # Org & Membership :8081, Execution :8083, Catalog Admin :8084
 #   ORG_MEMBERSHIP_BASE_URL=http://localhost:8081 CATALOG_ADMIN_BASE_URL=http://localhost:8084 EXECUTION_SERVICE_URL=http://localhost:8083 \
 #     go run ./cmd/server &                    # definition service :8080
 #
@@ -39,8 +37,7 @@ done
 HTTP="${HTTP_BASE:-http://localhost:8080}"
 API="${HTTP}/api/v1"
 METRICS="${METRICS_BASE:-http://localhost:9091}"
-MEMBERSHIP_CTRL="${MEMBERSHIP_CTRL:-http://localhost:8081}"
-EXECUTION_CTRL="${EXECUTION_CTRL:-http://localhost:8083}"
+PEERS="$(cd "$(dirname "$0")" && pwd)/peers.sh"
 DB_URL="${DB_URL:-postgres://workflow_definition_migrator:devpassword@localhost:5432/workflow_definition?sslmode=disable}"
 
 # Stable fixture UUIDs matching initial-diagram.bpmn
@@ -66,26 +63,8 @@ wait_http() {
   done
 }
 
-membership_eligible() {
-  curl -sf -X POST "${MEMBERSHIP_CTRL}/control" \
-    -H "Content-Type: application/json" \
-    -d '{"eligible":true}' > /dev/null
-}
-membership_ineligible() {
-  curl -sf -X POST "${MEMBERSHIP_CTRL}/control" \
-    -H "Content-Type: application/json" \
-    -d '{"eligible":false}' > /dev/null
-}
-execution_no_active() {
-  curl -sf -X POST "${EXECUTION_CTRL}/control" \
-    -H "Content-Type: application/json" \
-    -d '{"has_active":false}' > /dev/null
-}
-execution_has_active() {
-  curl -sf -X POST "${EXECUTION_CTRL}/control" \
-    -H "Content-Type: application/json" \
-    -d '{"has_active":true}' > /dev/null
-}
+execution_no_active()   { "$PEERS" active "${TENANT_ID}" "$1" no; }
+execution_has_active()  { "$PEERS" active "${TENANT_ID}" "$1" yes; }
 
 TENANT_ID="${TENANT_ID:-$(uuidgen | tr '[:upper:]' '[:lower:]')}"
 USER_ID="${USER_ID:-$(uuidgen | tr '[:upper:]' '[:lower:]')}"
@@ -280,19 +259,7 @@ echo "  Waiting for services..."
 wait_http "${HTTP}/healthz" "HTTP server"
 
 if [ "$HEALTH_ONLY" = "false" ]; then
-  # Reset membership stub to eligible — also serves as the readiness probe, since
-  # the control endpoint always returns 200. A bare GET / would fail when the stub
-  # was left in ineligible state from a prior run.
-  local_tries=0
-  until curl -sf -X POST "${MEMBERSHIP_CTRL}/control" \
-       -H "Content-Type: application/json" -d '{"eligible":true}' &>/dev/null; do
-    (( local_tries++ )) || true
-    [ $local_tries -ge 40 ] && { echo "  FATAL: membership stub not ready after 40s"; exit 1; }
-    sleep 1
-  done
-
-  membership_eligible
-  execution_no_active
+  "$PEERS" seed "${TENANT_ID}"
 fi
 pass "All services ready"
 
@@ -384,7 +351,6 @@ STATUS=$(api_status POST "${API}/workflows/${WF_ID}/draft" \
 
 section "5 · Publish"
 
-membership_eligible
 STATUS=$(api_status POST "${API}/workflows/${WF_ID}/versions/${V1_ID}/publish")
 [ "$STATUS" = "200" ] \
   && pass "POST /publish → 200" \
@@ -454,7 +420,6 @@ CLONE_V_ID=$(get_version_id "$CLONE_RESP")
 section "9 · Version diff"
 
 # Publish the cloned draft so we have two PUBLISHED versions to diff
-membership_eligible
 STATUS=$(api_status POST "${API}/workflows/${CLONE_WF_ID}/versions/${CLONE_V_ID}/publish")
 [ "$STATUS" = "200" ] \
   && pass "POST /publish (clone draft) → 200" \
@@ -569,7 +534,6 @@ WF3_RESP=$(api_post "${API}/workflows" \
   "{\"key\":\"ie-pub-wf\",\"name\":\"ie-pub-test\",\"description\":\"ie published invalidation\",\"bpmn_xml\":${BPMN_IE_JSON}}")
 WF3_ID=$(get_workflow_id "$WF3_RESP")
 V3_DRAFT_ID=$(get_version_id "$WF3_RESP")
-membership_eligible
 STATUS=$(api_status POST "${API}/workflows/${WF3_ID}/versions/${V3_DRAFT_ID}/publish")
 [ "$STATUS" = "200" ] && pass "Setup: published version for published-invalidation test" \
   || fail "Setup: publish failed → $STATUS"
@@ -635,16 +599,15 @@ WF_ARC_RESP=$(api_post "${API}/workflows" \
   "{\"key\":\"archive-test-wf\",\"name\":\"archive-test\",\"description\":\"for archive test\",\"bpmn_xml\":${BPMN_JSON}}")
 WF_ARC_ID=$(get_workflow_id "$WF_ARC_RESP")
 ARC_V_ID=$(get_version_id "$WF_ARC_RESP")
-membership_eligible
 api_post "${API}/workflows/${WF_ARC_ID}/versions/${ARC_V_ID}/publish" '{}' > /dev/null
 
-execution_has_active
+execution_has_active "${WF_ARC_ID}"
 STATUS=$(api_status POST "${API}/workflows/${WF_ARC_ID}/archive")
 [ "$STATUS" = "409" ] \
   && pass "POST /archive (has active instances) → 409" \
   || fail "POST /archive with active instances → $STATUS (want 409)"
 
-execution_no_active
+execution_no_active "${WF_ARC_ID}"
 STATUS=$(api_status POST "${API}/workflows/${WF_ARC_ID}/archive")
 [ "$STATUS" = "200" ] \
   && pass "POST /archive (no active instances) → 200" \
