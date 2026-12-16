@@ -254,7 +254,14 @@ jobs:
       - name: Run migrations
         run: go run ./cmd/server migrate
 
-      - name: Start stubs and service
+      - name: Log in to GHCR
+        uses: docker/login-action@v4.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start the peers and the service
         run: .github/scripts/wait-for-smoke-stack.sh
 
       - name: Smoke test

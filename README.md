@@ -130,39 +130,28 @@ curl http://localhost:9091/metrics   # Prometheus exposition (metrics port)
 
 ### Full stack (end-to-end)
 
-To run the service against the local stubs and the smoke test:
+To run the service against the real services it calls, and the smoke test:
 
 ```bash
 # 1. Start everything (Postgres + Valkey + PgBouncer) and apply the schema
 make docker-up
 make migrate
 
-# 2. Start outbound service stubs (HTTP)
-go run ./cmd/stub/execution &    # :8083 (internal API + /control toggle)
-go run ./cmd/stub/membership &   # :8081 (HTTP + /control toggle)
-go run ./cmd/stub/catalog &      # :8084 (the plan table)
+# 2. Start the peers from their published images (private: docker login ghcr.io with read:packages)
+.github/scripts/peers.sh up      # Org & Membership :8081, Execution :8083, Catalog Admin :8084
 
-# 3. Run the server against the stubs
+# 3. Run the server against them
 ORG_MEMBERSHIP_BASE_URL=http://localhost:8081 CATALOG_ADMIN_BASE_URL=http://localhost:8084 EXECUTION_SERVICE_URL=http://localhost:8083 \
   go run ./cmd/server &
 
 # 4. Run the smoke test
 .github/scripts/smoke-test.sh
+
+# 5. Remove the peers and their data
+.github/scripts/peers.sh down
 ```
 
-The stub binaries expose a runtime control plane to toggle their responses:
-
-```bash
-# Toggle membership eligibility
-curl -X POST http://localhost:8081/control -d '{"eligible":true}'
-curl -X POST http://localhost:8081/control -d '{"eligible":false}'
-# Answer 503, as Org & Membership does when it cannot check
-curl -X POST http://localhost:8081/control -d '{"eligible":true,"unavailable":true}'
-
-# Toggle active instances on execution service
-curl -X POST http://localhost:8083/control -d '{"has_active":false}'
-curl -X POST http://localhost:8083/control -d '{"has_active":true}'
-```
+`docker-compose.peers.yml` pins each image by tag and digest. `peers.sh seed <tenant>` gives Org & Membership an active tenant whose scenario users are approvers, and `peers.sh active <tenant> <workflow> yes|no` gives a workflow a running instance or removes it. `cmd/stub/membership` and `cmd/stub/catalog` remain for the Execution Service's compatibility suite, which needs a membership service that can be made to refuse or to answer 503.
 
 ### Environment variables and Make
 
@@ -614,7 +603,7 @@ See [ARCHITECTURE.md § BPMN Compiler](ARCHITECTURE.md#bpmn-compiler) for the fu
 | `test/integration/`, `test/e2e/` | DB integration and service lifecycle tests against a real PostgreSQL container | `make test-integration` |
 | Execution's `test/compat/` | This service's binary against the Execution Service's real API, worker and connector worker, with IAM events delivered through the Workflow-Events Consumer | `make -C <execution checkout> test-compat DEFINITION_SERVICE_DIR=$PWD EVENT_CONSUMER_DIR=<consumer checkout>` |
 
-Two black-box checks run against a real stack. `make blackbox` starts it (`.github/scripts/blackbox-stack.sh up`: Postgres and Valkey from the compose file, the three stubs under `cmd/stub/` and the service), runs both checks and stops it, in about 25 seconds; the last steps of the `test` job of the CI test workflow run it. `make blackbox-up` and `make blackbox-down` start and stop the stack on their own.
+Two black-box checks run against a real stack. `make blackbox` starts it (`.github/scripts/blackbox-stack.sh up`: Postgres and Valkey from the compose file, Org & Membership, Catalog Admin and the Execution Service from their published images, and the service), runs both checks and stops it, in about 25 seconds; the last steps of the `test` job of the CI test workflow run it. `make blackbox-up` and `make blackbox-down` start and stop the stack on their own.
 
 | Directory | What | Command |
 | --------- | ---- | ------- |

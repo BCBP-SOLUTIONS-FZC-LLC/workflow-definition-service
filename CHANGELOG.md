@@ -16,6 +16,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 - `docs/bpmn-designer-guide.md` said that an approve and reject loop needs no condition. The flow that goes back needs one, such as `= decision = "reject"`: without it the gateway takes the first flow with no condition every time, whatever the reviewer decided.
 
+### Changed (2026-12-16 — real peers in the black-box checks and the smoke test)
+
+- **`make blackbox` and the smoke test run against the real services**: Org & Membership, Catalog Admin and the Execution Service, from their published images pinned in `docker-compose.peers.yml`. The images are private, so a local run needs a GHCR login with `read:packages`, and CI needs read access to each package for this repository.
+- `cmd/stub/execution` is removed. The membership and catalog stubs stay for the Execution Service's compatibility suite.
+
 ### Changed (2026-12-16 — Go 1.27.5 and the platform libraries, LLD rev 1.114)
 
 - **Go 1.27.5** builds and tests the service, with golangci-lint v2.16.0 and govulncheck v1.11.0.
