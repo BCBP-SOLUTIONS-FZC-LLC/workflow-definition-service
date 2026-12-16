@@ -246,5 +246,6 @@ jobs:
           make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
           make -C peer/execution_service generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
 
+      # auto: Execution's Makefile pins its own Go patch, which refuses to build a newer go.mod here.
       - name: Execution's compatibility suite against this checkout
-        run: make -C peer/execution_service test-compat DEFINITION_SERVICE_DIR="$GITHUB_WORKSPACE" EVENT_CONSUMER_DIR="$GITHUB_WORKSPACE/peer/event_consumer"
+        run: make -C peer/execution_service test-compat GOTOOLCHAIN=auto DEFINITION_SERVICE_DIR="$GITHUB_WORKSPACE" EVENT_CONSUMER_DIR="$GITHUB_WORKSPACE/peer/event_consumer"
