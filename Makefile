@@ -15,8 +15,8 @@ export GOTOOLCHAIN := go$(GO_VERSION)
 SQLC_VERSION         := v1.31.1
 OASDIFF_VERSION      := v1.32.1
 MOCKGEN_VERSION      := v0.6.0
-GOLANGCI_VERSION     := v2.12.2
-GOVULNCHECK_VERSION  := v1.1.4
+GOLANGCI_VERSION     := v2.16.0
+GOVULNCHECK_VERSION  := v1.11.0
 GOARCHLINT_VERSION   := v1.15.0
 HADOLINT_VERSION     := v2.12.0
 TRIVY_VERSION        := 0.71.2
@@ -57,7 +57,6 @@ COVER_THRESHOLD    := 95  # target 97%; postgres adapter and generated pkgs excl
 # internal/adapter/inbound/http: AsyncAPI renderer is 500 lines of HTML template
 # logic only exercisable via a live dev server; swagger handlers are trivially tested.
 COVER_PKG_FLOORS   := cmd/stub/catalog:90 \
-                      cmd/stub/execution:94 \
                       cmd/stub/membership:94 \
                       internal/adapter/inbound/http:3 \
                       internal/adapter/outbound/http:85 \
@@ -193,7 +192,7 @@ SCENARIO_USER   ?= 018f2d3c-0000-7000-8000-0000000000a1
 SCHEMATHESIS_VERSION := 4.33.2
 FUZZ_SEED ?= 1
 
-## blackbox-up: Build and start the stack the black-box checks run against (Postgres, Valkey, the three stubs, the service)
+## blackbox-up: Build and start the stack the black-box checks run against (Postgres, Valkey, the real peers from their images, the service)
 blackbox-up:
 	@.github/scripts/blackbox-stack.sh up
 
@@ -508,12 +507,12 @@ helm-check:
 
 ## pin-base-images: Resolve current digests for Dockerfile base images and pin them (writes .docker-digests)
 pin-base-images:
-	@GOLANG_DIGEST=$$(docker buildx imagetools inspect golang:1.26-alpine | awk '/^Digest:/{print $$2; exit}'); \
+	@GOLANG_DIGEST=$$(docker buildx imagetools inspect golang:1.27-alpine | awk '/^Digest:/{print $$2; exit}'); \
 	DISTROLESS_DIGEST=$$(docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot | awk '/^Digest:/{print $$2; exit}'); \
-	sed -i.bak "s|FROM golang:1.26-alpine.*AS builder|FROM golang:1.26-alpine@$$GOLANG_DIGEST AS builder|" Dockerfile; \
+	sed -i.bak "s|FROM golang:1.27-alpine.*AS builder|FROM golang:1.27-alpine@$$GOLANG_DIGEST AS builder|" Dockerfile; \
 	sed -i.bak "s|FROM gcr.io/distroless/static-debian12:nonroot.*|FROM gcr.io/distroless/static-debian12:nonroot@$$DISTROLESS_DIGEST|" Dockerfile; \
 	rm -f Dockerfile.bak; \
-	printf 'golang:1.26-alpine@%s\ngcr.io/distroless/static-debian12:nonroot@%s\n' "$$GOLANG_DIGEST" "$$DISTROLESS_DIGEST" > .docker-digests; \
+	printf 'golang:1.27-alpine@%s\ngcr.io/distroless/static-debian12:nonroot@%s\n' "$$GOLANG_DIGEST" "$$DISTROLESS_DIGEST" > .docker-digests; \
 	echo "Pinned base images — see .docker-digests"
 
 

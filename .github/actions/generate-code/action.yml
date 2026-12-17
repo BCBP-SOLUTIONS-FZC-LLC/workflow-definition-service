@@ -1,0 +1,50 @@
+name: Generate code
+description: Restores the generated sqlc and mock code, and its tools, from the cache; generates them only when their inputs changed
+
+inputs:
+  go-private-token:
+    description: Token that reads the private Go modules
+    required: true
+  go-ready:
+    description: 'true when the job already set up Go and the private module access'
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the generated code and its tools
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          .tools/sqlc
+          .tools/mockgen
+          internal/adapter/outbound/postgres/db
+          internal/core/port/mocks
+        key: generated-${{ runner.os }}-${{ hashFiles('.github/scripts/generate-code.sh') }}-${{ hashFiles('sqlc.yaml', 'db/**', 'internal/core/port/*.go', 'go.sum') }}
+        # The tools of the same versions, when only the inputs changed.
+        restore-keys: generated-${{ runner.os }}-${{ hashFiles('.github/scripts/generate-code.sh') }}-
+
+    - uses: actions/setup-go@v6
+      if: steps.cache.outputs.cache-hit != 'true' && inputs.go-ready != 'true'
+      with:
+        go-version-file: go.mod
+        cache: true
+        cache-dependency-path: |
+          go.sum
+          go.mod
+
+    - name: Configure private module access
+      if: steps.cache.outputs.cache-hit != 'true' && inputs.go-ready != 'true'
+      shell: bash
+      env:
+        GO_PRIVATE_TOKEN: ${{ inputs.go-private-token }}
+      run: .github/scripts/configure-private-module-access.sh
+
+    - name: Generate sqlc and mocks
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        rm -rf internal/adapter/outbound/postgres/db internal/core/port/mocks
+        .github/scripts/generate-code.sh

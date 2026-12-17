@@ -92,6 +92,16 @@ jobs:
     uses: ./.github/workflows/validate-test.yml
     secrets: inherit
 
+  # OWASP Dependency-Check on go.mod, blocking at CVSS 7.
+  validate-dependencies:
+    name: Validate / Dependencies
+    needs: [changelog-gate]
+    uses: ./.github/workflows/validate-dependencies.yml
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -143,7 +153,7 @@ jobs:
     name: Build and push versioned image
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [generate, validate-quality, validate-test, build]
+    needs: [generate, validate-quality, validate-test, build, validate-dependencies]
     outputs:
       digest: ${{ steps.build.outputs.digest }}
       version: ${{ steps.meta.outputs.version }}
@@ -339,7 +349,7 @@ jobs:
       contents: write
     # A failed deploy-gate stops the release; a skipped one (DEPLOY_GATE_ENABLED
     # not 'true') does not.
-    needs: [build, docker, deploy-gate]
+    needs: [build, docker, deploy-gate, validate-dependencies]
     if: >-
       !cancelled() && needs.build.result == 'success' && needs.docker.result == 'success' &&
       (needs.deploy-gate.result == 'success' || needs.deploy-gate.result == 'skipped')

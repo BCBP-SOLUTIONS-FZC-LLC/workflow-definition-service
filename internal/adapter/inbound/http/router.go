@@ -133,6 +133,8 @@ func refuseEncodedSlash(c *gin.Context) {
 func RegisterInternalRoutes(internal gin.IRoutes, h *handler.Handler) {
 	internal.POST("/events", h.HandleInternalEvent)
 	internal.GET("/workflow-versions/:version_id/compiled-plan", h.GetCompiledPlan)
+	internal.GET("/workflows/:id", h.GetInternalWorkflow)
+	internal.GET("/workflows/:id/versions/:version_id/nodes", h.GetInternalVersionNodes)
 	internal.GET("/connector-aliases", h.ListConnectorAliases)
 	internal.POST("/connector-aliases/rest", h.WriteConnectorRestAlias)
 	internal.DELETE("/connector-aliases/rest/:alias", h.DeleteConnectorRestAlias)

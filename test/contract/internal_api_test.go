@@ -54,9 +54,14 @@ func internalRouter(t *testing.T, versions ...*domain.WorkflowVersion) http.Hand
 
 func internalRouterWith(t *testing.T, services handler.Services) http.Handler {
 	t.Helper()
+	return internalRouterLogging(t, services, nil)
+}
+
+func internalRouterLogging(t *testing.T, services handler.Services, log gincommon.Logger) http.Handler {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	return httpadapter.NewRouter(httpadapter.RouterConfig{
-		GinConfig: gincommon.Config{ServiceName: "definition-contract-test", Domain: "workflow", Environment: "test"}, AppEnv: "test",
+		GinConfig: gincommon.Config{ServiceName: "definition-contract-test", Domain: "workflow", Environment: "test", Logger: log}, AppEnv: "test",
 		Handler: handler.New(services),
 		DB:      upDB{}, Cache: upPinger{},
 	}).Handler()

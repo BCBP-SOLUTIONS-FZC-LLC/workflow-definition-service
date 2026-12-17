@@ -3,7 +3,7 @@
 The design-time control plane of the BCBP Workflow Engine: it parses, validates, versions and serves BPMN workflow templates.
 
 **Repository:** `github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service`  
-**Module:** Go 1.26.10 · private module · a containerised microservice not yet deployed to any live environment
+**Module:** Go 1.27.5 · private module · a containerised microservice not yet deployed to any live environment
 
 ---
 
@@ -130,39 +130,28 @@ curl http://localhost:9091/metrics   # Prometheus exposition (metrics port)
 
 ### Full stack (end-to-end)
 
-To run the service against the local stubs and the smoke test:
+To run the service against the real services it calls, and the smoke test:
 
 ```bash
 # 1. Start everything (Postgres + Valkey + PgBouncer) and apply the schema
 make docker-up
 make migrate
 
-# 2. Start outbound service stubs (HTTP)
-go run ./cmd/stub/execution &    # :8083 (internal API + /control toggle)
-go run ./cmd/stub/membership &   # :8081 (HTTP + /control toggle)
-go run ./cmd/stub/catalog &      # :8084 (the plan table)
+# 2. Start the peers from their published images (private: docker login ghcr.io with read:packages)
+.github/scripts/peers.sh up      # Org & Membership :8081, Execution :8083, Catalog Admin :8084
 
-# 3. Run the server against the stubs
+# 3. Run the server against them
 ORG_MEMBERSHIP_BASE_URL=http://localhost:8081 CATALOG_ADMIN_BASE_URL=http://localhost:8084 EXECUTION_SERVICE_URL=http://localhost:8083 \
   go run ./cmd/server &
 
 # 4. Run the smoke test
 .github/scripts/smoke-test.sh
+
+# 5. Remove the peers and their data
+.github/scripts/peers.sh down
 ```
 
-The stub binaries expose a runtime control plane to toggle their responses:
-
-```bash
-# Toggle membership eligibility
-curl -X POST http://localhost:8081/control -d '{"eligible":true}'
-curl -X POST http://localhost:8081/control -d '{"eligible":false}'
-# Answer 503, as Org & Membership does when it cannot check
-curl -X POST http://localhost:8081/control -d '{"eligible":true,"unavailable":true}'
-
-# Toggle active instances on execution service
-curl -X POST http://localhost:8083/control -d '{"has_active":false}'
-curl -X POST http://localhost:8083/control -d '{"has_active":true}'
-```
+`docker-compose.peers.yml` pins each image by tag and digest. `peers.sh seed <tenant>` gives Org & Membership an active tenant whose scenario users are approvers, and `peers.sh active <tenant> <workflow> yes|no` gives a workflow a running instance or removes it. `cmd/stub/membership` and `cmd/stub/catalog` remain for the Execution Service's compatibility suite, which needs a membership service that can be made to refuse or to answer 503.
 
 ### Environment variables and Make
 
@@ -327,7 +316,7 @@ tenantID, userID, ok := mustCtx(c) // reads the identity RequireIdentity stored
 | `POST` | `/api/v1/workflows/:id/versions/:version_id/promote` | Admin | Rollback/rollforward active pointer |
 | `POST` | `/api/v1/workflows/:id/archive` | Admin | Archive workflow |
 | `POST` | `/api/v1/workflows/validate` | Any | Stateless BPMN validation |
-| `GET` | `/api/v1/workflows/:id/versions/:version_id/nodes` | Any | A published version's human tasks, module tasks included: node key, department, role level, default users |
+| `GET` | `/api/v1/workflows/:id/versions/:version_id/nodes` | Any | A published version's human tasks, module tasks included: node key, department, role level, default users, extras and successors |
 | `GET` | `/api/v1/workflows/:id/versions/:version_id/export` | Any | Download raw BPMN XML |
 | `GET` | `/api/v1/workflows/:id/versions/:version_id/diff/:target_version_id` | Any | Structural diff between two versions |
 | `GET` | `/api/v1/workflows/:id/versions/:version_id/validation` | Any | Re-run the structural validator against a stored version |
@@ -350,10 +339,12 @@ tenantID, userID, ok := mustCtx(c) // reads the identity RequireIdentity stored
 | `GET` | `/metrics` | Metrics port `9091` | Prometheus metrics |
 | `POST` | `/api/v1/internal/events` | Internal | Ingest a domain-event envelope from the shared workflow-events consumer (`DepartmentMembershipRevoked`, `MembershipRevoked`, and the tenant offboarding events `TenantMembershipsPurged` and `TenantStateChanged`) |
 | `GET` | `/api/v1/internal/workflow-versions/:version_id/compiled-plan` | Internal | A version and its stored compiled plan, read by the Execution Service |
+| `GET` | `/api/v1/internal/workflows/:id` | Internal | A workflow and its newest versions, read by the Tender Service |
+| `GET` | `/api/v1/internal/workflows/:id/versions/:version_id/nodes` | Internal | The human tasks (with extras and successors) and outside waits of a published version, read by the Tender Service |
 | `GET` | `/api/v1/internal/connector-aliases` | Internal | List the REST-call connector aliases, read by the connector worker |
 | `POST`, `DELETE` | `/api/v1/internal/connector-aliases/rest`, `/api/v1/internal/connector-aliases/rest/:alias` | Internal | Create, update or delete a REST-call connector alias |
 
-**Admin** = requires `tenant_admin` or `tenant_owner` in `x-tenant-roles`. **Internal** = service-to-service only; not exposed on the public gateway. Admitted only with the system caller identity (`x-tenant-roles: iam-system` and a non-empty `x-user-id`). The RLS tenant comes from the request: the envelope `tenant_id` for the event ingest, the `tenant_id` query parameter for the compiled-plan read; the alias routes are not tenant-scoped. The event ingest answers 200 (applied or ignored), 400 (malformed, not retried), 401 (no system caller identity), 405, 413, 500 (transient, retried), 502 (a registry-framed payload that cannot be decoded, retried) or 503 (the request deadline passed before its bodiless 200, retried).
+**Admin** = requires `tenant_admin` or `tenant_owner` in `x-tenant-roles`. **Internal** = service-to-service only; not exposed on the public gateway. Admitted only with the system caller identity (`x-tenant-roles: iam-system` and a non-empty `x-user-id`). The RLS tenant comes from the request: the envelope `tenant_id` for the event ingest, the `tenant_id` query parameter for the compiled-plan, workflow and version-nodes reads; the alias routes are not tenant-scoped. The event ingest answers 200 (applied or ignored), 400 (malformed, not retried), 401 (no system caller identity), 405, 413, 500 (transient, retried), 502 (a registry-framed payload that cannot be decoded, retried) or 503 (the request deadline passed before its bodiless 200, retried).
 
 **Optimistic concurrency on draft update.** `PUT /api/v1/workflows/:id/draft` accepts a `record_version` (the token returned on `GET /draft` and version responses). The token is required, in the `record_version` body field or an `If-Match` header (the header wins); a request with neither is `400 BAD_REQUEST`. A stale value yields `409 DRAFT_CONCURRENCY` carrying `current_record_version`. `record_version` is bumped by the DB on every real change. The `PUT /draft`, `POST /workflows`, and clone responses include a `message` field; create/clone also echo the new identifiers.
 
@@ -436,6 +427,8 @@ Service-to-service routes under `/api/v1/internal`, specified in [`api/internal-
 | Method | Path | Caller | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/internal/workflow-versions/{version_id}/compiled-plan?tenant_id=` | Execution Service | A workflow version and its stored compiled plan (any status), from a fail-open Valkey cache in front of Postgres |
+| `GET` | `/api/v1/internal/workflows/{id}?tenant_id=&versions_limit=` | Tender Service | A workflow and its newest versions, the body of the public route |
+| `GET` | `/api/v1/internal/workflows/{id}/versions/{version_id}/nodes?tenant_id=` | Tender Service | The human tasks and outside waits of a published version, the body of the public route |
 | `POST` | `/api/v1/internal/events` | workflow-events consumer | Ingest a domain-event envelope (membership revocations and tenant offboarding) |
 | `GET` / `POST` / `DELETE` | `/api/v1/internal/connector-aliases…` | Execution's connector-worker, operators | The connector alias registry |
 
@@ -456,7 +449,7 @@ This service ships a container image and a Helm chart (`deploy/helm/`) for runni
 
 ### Container image
 
-Multi-stage `Dockerfile`: a `golang:1.26-alpine` builder (private-module access via a BuildKit secret, `GOPRIVATE`-aware) compiles a stripped, trimmed static binary, copied into a `gcr.io/distroless/static-debian12:nonroot` runtime — no shell, no package manager, runs as UID `65532` by default. Both base images are pinned by digest (`make pin-base-images` refreshes them; tracked in `.docker-digests`).
+Multi-stage `Dockerfile`: a `golang:1.27-alpine` builder (private-module access via a BuildKit secret, `GOPRIVATE`-aware) compiles a stripped, trimmed static binary, copied into a `gcr.io/distroless/static-debian12:nonroot` runtime — no shell, no package manager, runs as UID `65532` by default. Both base images are pinned by digest (`make pin-base-images` refreshes them; tracked in `.docker-digests`).
 
 ```bash
 make docker-build              # builds workflow-definition-service:local (requires GO_PRIVATE_TOKEN)
@@ -517,7 +510,7 @@ One consequence worth knowing: `cmd/server/main.go` loads and validates the full
 - **`existingSecret: "<name>"`** (recommended beyond local testing) — points at a Secret already provisioned by External Secrets Operator, the AWS Secrets Manager CSI driver, or Sealed Secrets. The chart creates no Secret resource of its own. The render-time key checks do not run in this mode, so a key missing from that Secret shows as `CreateContainerConfigError` at pod start. Bump `rotationEpoch` (`--set rotationEpoch=$(date +%s)`) to force a rollout after the external secret rotates.
 - **`secretValues.*`** (dev/CI only) — pass real values via `--set` or a Helm secrets plugin. `secret.yaml` hard-fails the render if any key listed in `envFromSecret` (`DATABASE_URL`, `MIGRATION_DATABASE_URL`, `SYSTEM_DATABASE_URL`, `VALKEY_PASSWORD`, `OPENBAO_TOKEN`) is empty. These land in the Helm release history unencrypted (base64) — never use this mode against a shared cluster.
 
-**Networking.** `networkPolicy.enabled: true` by default. The gateway/ingress-controller rule and the named callers (the Execution Service) both reach `8080`; the gateway routes only the public path prefixes (`ingress.hosts[].paths`), so `/api/v1/internal` is reachable only in-cluster, and every internal route also requires the system caller identity. With `authorizationPolicy.enabled: true` (default; needs Istio) an `AuthorizationPolicy` admits every caller outside `/api/v1/internal/*` and, on the internal routes, one rule per route group in `authorizationPolicy.internalRoutes` (events: the event consumer; compiled plans: the Execution API and worker; alias list: the Execution connector worker; alias write and delete: the owning service, Tender), each admitting only that group's service accounts on that group's paths (the namespaces and accounts are placeholders to confirm with Platform; a test fails when a route in `router.go` belongs to no group). The mesh needs a sidecar and mutual TLS on both ends, and `PeerAuthentication` is Platform's. The Service and ServiceAccount are named `workflow-definition-service` whatever the release is called, the `http` and `metrics` Service ports carry `appProtocol: http`, and the render refuses `authorizationPolicy.enabled: false` when `env.APP_ENV` is `staging` or `prod`, unless `authorizationPolicy.allowDisabled: true`. A separate rule scopes `/metrics` scraping to the `observability` namespace only, and the gateway rule selects the `gateway` namespace. Egress allows DNS, HTTPS, Postgres/PgBouncer, Valkey and OTel OTLP explicitly, plus named targets: Org & Membership and Catalog in the `iam` namespace, the Execution Service API in this release's namespace on 8080, and OpenBao on 8200. The Entitlements egress rule renders only when `env.ENTITLEMENTS_BASE_URL` is set and `networkPolicy.entitlementsEgress` has both `ports` and `podSelector`. The OpenBao selector (`openbao` namespace, pod label `app.kubernetes.io/name: openbao`) is a placeholder to be replaced when the platform's OpenBao address is known.
+**Networking.** `networkPolicy.enabled: true` by default. The gateway/ingress-controller rule and the named callers (the Execution Service, the events consumer and the Tender Service) both reach `8080`; the gateway routes only the public path prefixes (`ingress.hosts[].paths`), so `/api/v1/internal` is reachable only in-cluster, and every internal route also requires the system caller identity. With `authorizationPolicy.enabled: true` (default; needs Istio) an `AuthorizationPolicy` admits every caller outside `/api/v1/internal/*` and, on the internal routes, one rule per route group in `authorizationPolicy.internalRoutes` (events: the event consumer; compiled plans: the Execution API and worker; workflow reads: the Tender Service; alias list: the Execution connector worker; alias write and delete: the owning service, Tender), each admitting only that group's service accounts on that group's paths (the namespaces and accounts are placeholders to confirm with Platform; a test fails when a route in `router.go` belongs to no group). The mesh needs a sidecar and mutual TLS on both ends, and `PeerAuthentication` is Platform's. The Service and ServiceAccount are named `workflow-definition-service` whatever the release is called, the `http` and `metrics` Service ports carry `appProtocol: http`, and the render refuses `authorizationPolicy.enabled: false` when `env.APP_ENV` is `staging` or `prod`, unless `authorizationPolicy.allowDisabled: true`. A separate rule scopes `/metrics` scraping to the `observability` namespace only, and the gateway rule selects the `gateway` namespace. Egress allows DNS, HTTPS, Postgres/PgBouncer, Valkey and OTel OTLP explicitly, plus named targets: Org & Membership and Catalog in the `iam` namespace, the Execution Service API in this release's namespace on 8080, and OpenBao on 8200. The Entitlements egress rule renders only when `env.ENTITLEMENTS_BASE_URL` is set and `networkPolicy.entitlementsEgress` has both `ports` and `podSelector`. The OpenBao selector (`openbao` namespace, pod label `app.kubernetes.io/name: openbao`) is a placeholder to be replaced when the platform's OpenBao address is known.
 
 `ingress.type` supports either `HTTPRoute` (Gateway API — default) or classic `Ingress`. CORS and gateway-level rate limiting attach via an Envoy Gateway `SecurityPolicy` (`ingress.securityPolicy`) when enabled.
 
@@ -589,7 +582,7 @@ See [ARCHITECTURE.md § BPMN Compiler](ARCHITECTURE.md#bpmn-compiler) for the fu
 
 | | |
 | --- | --- |
-| Language | Go 1.26 |
+| Language | Go 1.27.5 |
 | HTTP | Gin + `platform-gincommon` (OTel, Prometheus, Zap, auth) |
 | Database | PostgreSQL 18 · pgx/v5 · sqlc · golang-migrate · `platform-pgcommon` (pool & RLS) |
 | Cache / locks | Valkey 9 · go-redis/v9 |
@@ -610,7 +603,7 @@ See [ARCHITECTURE.md § BPMN Compiler](ARCHITECTURE.md#bpmn-compiler) for the fu
 | `test/integration/`, `test/e2e/` | DB integration and service lifecycle tests against a real PostgreSQL container | `make test-integration` |
 | Execution's `test/compat/` | This service's binary against the Execution Service's real API, worker and connector worker, with IAM events delivered through the Workflow-Events Consumer | `make -C <execution checkout> test-compat DEFINITION_SERVICE_DIR=$PWD EVENT_CONSUMER_DIR=<consumer checkout>` |
 
-Two black-box checks run against a real stack. `make blackbox` starts it (`.github/scripts/blackbox-stack.sh up`: Postgres and Valkey from the compose file, the three stubs under `cmd/stub/` and the service), runs both checks and stops it, in about 25 seconds; the last steps of the `test` job of the CI test workflow run it. `make blackbox-up` and `make blackbox-down` start and stop the stack on their own.
+Two black-box checks run against a real stack. `make blackbox` starts it (`.github/scripts/blackbox-stack.sh up`: Postgres and Valkey from the compose file, Org & Membership, Catalog Admin and the Execution Service from their published images, and the service), runs both checks and stops it, in about 25 seconds; the last steps of the `test` job of the CI test workflow run it. `make blackbox-up` and `make blackbox-down` start and stop the stack on their own.
 
 | Directory | What | Command |
 | --------- | ---- | ------- |
@@ -795,7 +788,7 @@ psql "postgresql://workflow_definition_app:devpassword@localhost:6432/pgbouncer"
 
 ## CI
 
-Pull requests and pushes run `ci.yml`: a `ci-gate` job skips draft pull requests and those labelled `skip-ci`, then code generation, `validate-quality` (format, tidy, vet, lint, metrics-lint, govulncheck, the chart check, the contract and breaking-change gates and the Dockerfile pin check), `validate-test` (unit and integration tests with a merged coverage gate, and a `compat` job that checks out the Execution Service's `feat/service` branch and runs its compatibility suite, which builds this checkout's binary and drives it against Execution's real API and worker), a container image build, a Trivy scan and a smoke test. Pull requests that change only Markdown or `docs/` skip CI. `changelog-check.yml` requires a CHANGELOG entry on every pull request that touches `internal/`, `api/` or `cmd/`, and `pr-summary` keeps one comment on the pull request current.
+Pull requests and pushes run `ci.yml`: draft pull requests and those labelled `skip-ci` skip every job. It runs `validate-quality` (the CHANGELOG entry that a pull request touching `internal/`, `api/` or `cmd/` needs, format, tidy, vet, lint, metrics-lint, govulncheck, the chart check, the contract and breaking-change gates, and the Dockerfile pin check), `validate-test` (unit and integration tests with a merged coverage gate, the black-box checks, and the Execution Service's compatibility suite, which builds this checkout's binary and drives it against Execution's real API and worker, from the branch of the same name or `main`), `validate-dependencies` (the OWASP Dependency-Check scan of `go.mod`, failing at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml`), a container image build, a Trivy scan and a smoke test. `pr-summary` keeps one comment on the pull request current.
 
 ## Versioning and releases
 

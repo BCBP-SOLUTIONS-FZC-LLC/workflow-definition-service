@@ -8,6 +8,44 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added (2026-12-16 — extras and successors of a node, LLD rev 1.115)
+
+- **The nodes read returns `extras` and `successors` for each node,** on `GET /api/v1/workflows/{id}/versions/{version_id}/nodes` and on the internal route of the same name. `extras` holds the properties authored on the task, such as the `tier` the Tender Service matches to a Deliverable. `successors` holds the node keys that follow on the forward flow, so a caller can find the next step without the plan. Both are always present; an empty object or array when there are none.
+
+### Fixed (2026-12-16 — designer guide)
+
+- `docs/bpmn-designer-guide.md` said that an approve and reject loop needs no condition. The flow that goes back needs one, such as `= decision = "reject"`: without it the gateway takes the first flow with no condition every time, whatever the reviewer decided.
+
+### Changed (2026-12-16 — real peers in the black-box checks and the smoke test)
+
+- **`make blackbox` and the smoke test run against the real services**: Org & Membership, Catalog Admin and the Execution Service, from their published images pinned in `docker-compose.peers.yml`. The images are private, so a local run needs a GHCR login with `read:packages`, and CI needs read access to each package for this repository.
+- `cmd/stub/execution` is removed. The membership and catalog stubs stay for the Execution Service's compatibility suite.
+
+### Changed (2026-12-16 — Go 1.27.5 and the platform libraries, LLD rev 1.114)
+
+- **Go 1.27.5** builds and tests the service, with golangci-lint v2.16.0 and govulncheck v1.11.0.
+- **`platform-gincommon` v2.8.0 → v2.10.2, `platform-pgcommon` v2.1.0 → v2.2.1 and `platform-events` v2.4.0 → v2.5.0.** gincommon v2.10.2 names the JSON field in `validationErrors` whatever the order the types are built in; pgcommon v2.2.1 refreshes its dependencies, with pgx v5.13.0. This service uses only the envelope of platform-events, which is unchanged.
+
+### Security (2026-12-16 — OWASP Dependency-Check)
+
+- **CI runs OWASP Dependency-Check on `go.mod`** (`validate-dependencies.yml`), as the platform libraries do. A finding of CVSS 7 or above fails the pull request, `main` and the release. A suppression lives only in `config/dependency-check-suppressions.xml`, one CVE at a time, with its reason, owner and an expiry of 16 March 2027. It needs the organization secret `NVD_API_KEY`; a pull request without access to it is skipped with a notice.
+- **A pull request shows only the required checks and the dependency scan.** The jobs, their names and their order are those of the IAM services' pipelines: Trivy and the smoke test run after the tests and the image build. The CHANGELOG check is a step of the quality job and the Execution Service's compatibility suite a step of the test job. Each job restores the generated sqlc and mock code from the cache, and the separate `CI gate`, `generate`, `compat` and `CHANGELOG updated` checks are gone. A draft or a pull request labelled `skip-ci` still skips the jobs; one that changes only documentation now runs them.
+
+### Security (2026-12-16 — Go 1.26.12 and golang.org/x/net v0.64.0)
+
+- `golang.org/x/net` v0.63.0 → v0.64.0 for CVE-2026-97044 and CVE-2026-97047, and Go 1.26.11 → 1.26.12 for GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052 in the standard library. The build image's digest moves to Go 1.26.12.
+
+### Changed (2026-12-16 — Execution contract copy and compatibility job)
+
+- The copy of the Execution Service's internal API contract follows its main branch at commit 45a3cce, which adds the internal task list. The Definition Service does not call that route.
+- The CI compatibility job runs with `GOTOOLCHAIN=auto`, so this service can require a newer Go patch than the Execution Service pins.
+
+### Added (2026-12-16 — internal workflow reads, LLD rev 1.113)
+
+- **A calling service reads a workflow and a version's nodes on the internal API.** `GET /api/v1/internal/workflows/{id}` and `GET /api/v1/internal/workflows/{id}/versions/{version_id}/nodes` answer the bodies of the public routes to a system caller, with the tenant from the `tenant_id` query. The Tender Service's jobs act for a tenant with no user, so the public routes refuse them.
+- **The request log of an internal read names the tenant it read.** `tenant_id` is the one of the query, on these two routes and on the compiled-plan read. An `x-tenant-id` header was logged as `claimed_tenant_id` instead, and without it the log named no tenant.
+- **Chart.** `authorizationPolicy.internalRoutes` gains the group `workflow-reads`, which admits the Tender Service's service account. Its pods were already in `networkPolicy.allowedCallers`. An environment that replaces the `internalRoutes` list adds the group, or the mesh refuses the reads.
+
 ### Changed (2026-12-04 — Execution contract copy)
 
 - Docs only: the copy of the Execution Service's internal API contract (`api/contracts/execution-internal-openapi.yaml`) follows the Execution Service's branch `feat/tender-engine-calls` at commit 9b6c53e, which adds the internal instance routes for a calling service. The Definition Service's calls to it are unchanged and the contract test against the copy passes.

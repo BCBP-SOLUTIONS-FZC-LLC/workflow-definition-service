@@ -1,33 +1,24 @@
 name: CI
 
-# Parallel flow:
+# Parallel flow, the same jobs as the IAM services' pipelines:
 #
-#   generate ─────────┬──► validate-quality ──────────────────────────────────┐
-#                      ├──► validate-test ──────────┬──► smoke-tests ─────────┤
-#                      └──► build-image-cache ─────┴──► trivy-cve-scan ───────┤   pr-summary  (PR events only)
-#                          (hadolint runs as its first step)                  ┘
+#   validate-test ──────────┐
+#   build-image ────────────┴──► trivy ──────┐
+#                           └──► smoke ──────┼──► pr-summary (PR events only)
+#   validate-quality ────────────────────────┤
+#   validate-dependencies ───────────────────┘
 #
-# validate-test now runs unit + integration tests (race + coverage, merged
-# into one profile) — no separate integration-test job, matching iam.
-# validate-test gates smoke-tests: fail fast, don't smoke-test a build that
-# already failed a correctness check.
-# build-image-cache also gates smoke-tests, not just trivy-cve-scan: a commit
-# is never smoke-tested green while the Dockerfile itself fails to lint or
-# the image fails to build — the same commit is what eventually ships as a
-# container. Hadolint runs as build-image-cache's first step (folded in,
-# matching iam) so a lint failure fails fast before the Docker build starts.
-# pr-summary waits on every job above — it reports the final result, so
-# nothing before it can be skipped. Images are published by release.yml on a
-# version tag only; a merge to main builds no pushed image.
+# build-image lints the Dockerfile first. validate-test and build-image gate trivy
+# and smoke: a commit that failed a correctness check, or whose image does not lint
+# or build, is not scanned or smoke-tested. The generated sqlc and mock code is
+# restored from the cache at the start of each job (generate-code action). Images
+# are published by release.yml on a version tag only.
 #
-# ci-gate: a draft PR, a documentation-only change or a PR labeled "skip-ci"
-# skips the expensive jobs below, and every check still reports (skipped counts
-# as passed), so no required check is ever left waiting. It never applies on
-# push (a merge to main) or a manual run, since github.event.pull_request.*
-# only exists on pull_request events. The reusable Validate workflows are always
-# called with the skip flag and report their jobs as skipped; the other jobs skip
-# because they need the skipped `generate` job.
-#
+# A draft PR or a PR labeled "skip-ci" skips the jobs below, and every required
+# check still reports (skipped counts as passed), so none is ever left waiting.
+# The reusable Validate workflows are always called and skip their own job: a
+# check nested in a workflow that is never called never reports. A push to main
+# and a manual run always run everything.
 on:
   pull_request:
     # ready_for_review runs CI when a draft is marked ready; labeled and unlabeled
@@ -53,117 +44,36 @@ permissions:
 
 jobs:
 
-  ci-gate:
-    name: CI gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      skip: ${{ steps.decide.outputs.skip }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # docs_only is true when every changed file is documentation: Markdown,
-      # Mermaid, .claude/, docs/ (except the API spec under docs/swagger/) or
-      # LICENSE. The required checks then report skipped instead of running.
-      - id: docs
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          docs_only=false
-          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] &&
-            files="$(git diff --name-only "$BASE...$HEAD" 2>/dev/null)" && [ -n "$files" ]; then
-            code="$(while read -r f; do
-              case "$f" in
-                docs/swagger/*) echo "$f" ;;
-                *.md | *.mmd | .claude/* | docs/* | LICENSE) ;;
-                *) echo "$f" ;;
-              esac
-            done <<<"$files")"
-            [ -z "$code" ] && docs_only=true
-          fi
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only"
-
-      - id: decide
-        env:
-          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
-          SKIP_LABEL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'skip-ci') }}
-          DOCS_ONLY: ${{ steps.docs.outputs.docs_only }}
-        run: |
-          skip=false
-          if [ "$DRAFT" = true ] || [ "$DOCS_ONLY" = true ] || [ "$SKIP_LABEL" = true ]; then skip=true; fi
-          echo "skip=$skip" >> "$GITHUB_OUTPUT"
-          echo "skip=$skip (draft=$DRAFT, docs_only=$DOCS_ONLY, skip-ci label=$SKIP_LABEL)"
-
-  generate:
-    needs: [ci-gate]
-    if: needs.ci-gate.outputs.skip != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
-
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-
-      - name: Configure private module access
-        env:
-          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
-        run: .github/scripts/configure-private-module-access.sh
-
-      - name: Cache Go tools
-        uses: actions/cache@v4
-        id: cache-tools
-        with:
-          path: .tools
-          key: ${{ runner.os }}-go-tools-sqlc-v1.31.1-mockgen-v0.6.0
-
-      - name: Generate sqlc and mocks
-        run: .github/scripts/generate-code.sh
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: generated
-          path: |
-            internal/adapter/outbound/postgres/db/
-            internal/core/port/mocks/
-
-
   validate-quality:
     name: Validate / Quality
-    needs: [ci-gate, generate]
-    if: ${{ !cancelled() && (needs.generate.result == 'success' || needs.ci-gate.outputs.skip == 'true') }}
     uses: ./.github/workflows/validate-quality.yml
     secrets: inherit
     with:
-      skip: ${{ needs.ci-gate.outputs.skip == 'true' }}
+      skip: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'skip-ci')) }}
 
   validate-test:
     name: Validate / Test
-    needs: [ci-gate, generate]
-    if: ${{ !cancelled() && (needs.generate.result == 'success' || needs.ci-gate.outputs.skip == 'true') }}
     uses: ./.github/workflows/validate-test.yml
     secrets: inherit
     with:
-      skip: ${{ needs.ci-gate.outputs.skip == 'true' }}
+      skip: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'skip-ci')) }}
 
-  build-image-cache:
+  # OWASP Dependency-Check on go.mod, blocking at CVSS 7.
+  validate-dependencies:
+    name: Validate / Dependencies
+    uses: ./.github/workflows/validate-dependencies.yml
+    with:
+      skip: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'skip-ci')) }}
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  build-image:
     name: Build image (cache)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [generate]
+    if: ${{ !(github.event_name == 'pull_request' && (github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'skip-ci'))) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -178,10 +88,10 @@ jobs:
       - name: Check that no credential stays in a layer or a registry cache
         run: .github/scripts/dockerfile-credentials-check.sh
 
-      - uses: actions/download-artifact@v4
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          name: generated
-          path: internal
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
 
       - uses: docker/setup-buildx-action@v3
 
@@ -200,21 +110,21 @@ jobs:
       - name: Negative-path check — exits non-zero on missing required env vars
         run: .github/scripts/docker-negative-path-check.sh "workflow-definition-service:${{ github.sha }}"
 
-  trivy-cve-scan:
+  trivy:
     name: Trivy CVE scan
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [generate, build-image-cache]
+    needs: [validate-test, build-image]
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
-      - uses: actions/download-artifact@v4
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          name: generated
-          path: internal
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
 
       - uses: docker/setup-buildx-action@v3
 
@@ -266,11 +176,11 @@ jobs:
           severity: HIGH,CRITICAL
           cache-dir: .trivy-cache
 
-  smoke-tests:
+  smoke:
     name: Smoke tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [validate-test, build-image-cache]
+    needs: [validate-test, build-image]
     env:
       GOPRIVATE: github.com/BCBP-SOLUTIONS-FZC-LLC/*
       GONOSUMDB: github.com/BCBP-SOLUTIONS-FZC-LLC/*
@@ -327,10 +237,11 @@ jobs:
           GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
         run: .github/scripts/configure-private-module-access.sh
 
-      - uses: actions/download-artifact@v4
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          name: generated
-          path: internal
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
+          go-ready: 'true'
 
       - name: Download modules
         run: go mod download
@@ -343,7 +254,14 @@ jobs:
       - name: Run migrations
         run: go run ./cmd/server migrate
 
-      - name: Start stubs and service
+      - name: Log in to GHCR
+        uses: docker/login-action@v4.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start the peers and the service
         run: .github/scripts/wait-for-smoke-stack.sh
 
       - name: Smoke test
@@ -354,7 +272,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always() && github.event_name == 'pull_request'
-    needs: [ci-gate, generate, validate-quality, validate-test, build-image-cache, trivy-cve-scan, smoke-tests]
+    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke]
     permissions:
       contents: read
       pull-requests: write

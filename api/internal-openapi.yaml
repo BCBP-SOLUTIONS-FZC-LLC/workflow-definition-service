@@ -65,8 +65,8 @@ components:
         IAM services call each other. Mutual TLS in the mesh names the caller, and the
         authorization policy admits each route group for its own callers: `events`
         (the shared events consumer), `compiled-plans` (the Execution Service API
-        and worker), `connector-alias-read` (the Execution Service connector worker)
-        and `connector-alias-write` (the service that owns the aliases). A Kubernetes
+        and worker), `workflow-reads` (the Tender Service), `connector-alias-read`
+        (the Execution Service connector worker) and `connector-alias-write` (the service that owns the aliases). A Kubernetes
         NetworkPolicy admits only the named caller pods. A request without both
         headers is 401 with a ProblemDetails body.
 
@@ -327,6 +327,178 @@ components:
           description: Optional stable machine-readable code of this field error.
           example: DUPLICATE_SEQUENCE_FLOW
 
+    VersionStatus:
+      type: string
+      description: "A version's lifecycle status: DRAFT (editable, at most one per workflow or module), PUBLISHED (compiled and frozen) or ARCHIVED."
+      enum: [DRAFT, PUBLISHED, ARCHIVED]
+
+    VersionSummary:
+      type: object
+      description: A workflow version without its BPMN or plan, as lists carry it.
+      properties:
+        id:                  { type: string, format: uuid, description: "The version id." }
+        version_number:      { type: integer, description: "The version's number, assigned at publish (1, 2, ...). Omitted (never null) for a DRAFT." }
+        status:              { $ref: '#/components/schemas/VersionStatus' }
+        is_valid:
+          type: boolean
+          description: >-
+            Whether all default assignees in this version are still valid members
+            of their required departments. Set to false by a DepartmentMembershipRevoked
+            or MembershipRevoked event; does not reflect BPMN structural validity.
+        created_by_user_id:  { type: string, format: uuid, description: "The user who created the version." }
+        published_at:        { type: string, format: date-time, description: "When the version was published. Omitted (never null) for a DRAFT." }
+        created_at:          { type: string, format: date-time, description: "When the version was created." }
+      example:
+        id: 8fa88cde-824c-47bc-836b-665cd42c2222
+        version_number: 2
+        status: PUBLISHED
+        is_valid: true
+        created_by_user_id: 4da18bde-7244-47ac-986c-665cd42caaaa
+        published_at: "2026-05-14T09:00:00Z"
+        created_at: "2026-05-13T15:20:00Z"
+
+    PlanNode:
+      type: object
+      description: >-
+        One human task of a published version's expanded main plan. node_key is
+        dsl.NodeKey(department.id, stage), the key the Execution Service accepts
+        in override_map.
+      required: [node_key, node_id, stage_type, role_level, department, default_user_ids, extras, successors]
+      properties:
+        node_key:   { type: string, example: "CA_Eng::Process_Review/Review_Task", description: "The node's key: its department id and node id joined by `/`." }
+        node_id:    { type: string, example: Review_Task, description: "The BPMN element id of the task." }
+        name:       { type: string, example: Review, description: "The task's name. Omitted when the task has none." }
+        stage_type: { type: string, example: review, description: "The stage type from the task definition (prep, review, approve, or an unregistered type)." }
+        role_level: { type: string, example: reviewer, description: "The department role level the assignee needs: preparator, reviewer or approver." }
+        department:
+          type: object
+          description: >-
+            The department the task runs in. A module task's id is call-scoped
+            (<call id>::<department>), and its label and iam_department_id are
+            those of the lane the call binds it to.
+          required: [id, label]
+          properties:
+            id:                { type: string, example: "CA_Eng::Process_Review", description: "The department's id in the plan." }
+            label:             { type: string, example: Engineering, description: "The department's display label (its lane name)." }
+            iam_department_id: { type: string, format: uuid, description: "The IAM department the task runs in. Omitted when the plan names none." }
+        default_user_ids:
+          type: array
+          description: The users the version assigns when the start request names none for this node. An empty array when there are none.
+          items: { type: string, format: uuid }
+        extras:
+          type: object
+          description: >-
+            The properties authored on the task (zeebe:property), by name. The
+            service does not interpret them; `tier` is the one the Tender Service
+            matches to a Deliverable's tiers. An empty object when there are none.
+          additionalProperties: { type: string }
+          example: { tier: review }
+        successors:
+          type: array
+          description: >-
+            The node keys of the steps that follow this one on the forward flow:
+            one per branch after a gateway, in branch order, and the step after
+            the join for the last step of a parallel branch. A revert flow and a
+            boundary path are not followed. A successor can be an automatic step
+            or a receive task, which `nodes` does not list. An empty array when
+            the path ends here.
+          items: { type: string }
+          example: ["Engineering/Approve_Task"]
+
+    PlanWait:
+      type: object
+      description: >-
+        A receive task or message boundary of the expanded main plan that no send
+        task of the plan feeds: only an outside party's answer completes it. key
+        is what the Execution Service takes that answer by.
+      required: [key, kind, message]
+      properties:
+        key:
+          type: string
+          description: >-
+            A receive task's node key, or a message boundary's host and boundary id
+            joined by "#" (the host stage's node key, or the id of the subprocess or
+            call the boundary is attached to).
+          example: "Ops/Prepare#Boundary_Withdraw"
+        kind:    { type: string, enum: [receive_task, message_boundary], description: "Whether the wait is a receive task or a message boundary event." }
+        message: { type: string, description: "The BPMN message name, for display.", example: withdraw }
+
+    VersionNodes:
+      type: object
+      description: The human tasks and outside waits of a published version's expanded main plan.
+      required: [workflow_id, version_id, version_number, nodes, waits]
+      properties:
+        workflow_id:    { type: string, format: uuid, description: "The workflow." }
+        version_id:     { type: string, format: uuid, description: "The version read." }
+        version_number: { type: integer, format: int32, description: "The version's number." }
+        nodes:
+          type: array
+          description: Every human task of the expanded main plan, module tasks included, in plan order. An empty array when there is none.
+          items: { $ref: '#/components/schemas/PlanNode' }
+        waits:
+          type: array
+          description: The outside waits of the expanded main plan, in plan order. An empty array when there is none.
+          items: { $ref: '#/components/schemas/PlanWait' }
+      example:
+        workflow_id: 8fa88cde-824c-47bc-836b-665cd42c2222
+        version_id: 11abcc22-3844-42bc-938b-665cd42c1111
+        version_number: 2
+        nodes:
+          - node_key: "Engineering/Review_Task"
+            node_id: Review_Task
+            name: Review
+            stage_type: review
+            role_level: reviewer
+            department: { id: Engineering, label: Engineering, iam_department_id: 0198c0a2-5b1e-7c3d-8a11-2f4e6d9b7a10 }
+            default_user_ids: [018f2d3c-0000-7000-8000-0000000000a1]
+            extras: { tier: review }
+            successors: ["Engineering/Approve_Task"]
+        waits:
+          - key: "Engineering/Prepare#Boundary_Withdraw"
+            kind: message_boundary
+            message: withdraw
+
+    WorkflowDetail:
+      type: object
+      description: A workflow and its newest versions.
+      properties:
+        id:               { type: string, format: uuid, description: "The workflow id." }
+        key:              { type: string, description: "The template key." }
+        name:             { type: string, description: "The workflow name." }
+        description:      { type: string, description: "The workflow description; an empty string when none." }
+        active_version_id: { type: string, format: uuid, description: "The active PUBLISHED version. Omitted (never null) when there is none." }
+        active_version_number: { type: integer, description: "The active version's number. Omitted (never null) when there is no active version." }
+        created_at:       { type: string, format: date-time, description: "When the workflow was created." }
+        updated_at:       { type: string, format: date-time, description: "When the workflow record last changed." }
+        has_draft:        { type: boolean, description: "Whether the workflow has a DRAFT version." }
+        versions:
+          type: array
+          description: The newest versions, at most versions_limit, newest first.
+          items: { $ref: '#/components/schemas/VersionSummary' }
+      example:
+        id: 7ca648b2-b432-4744-884c-35fd556a310c
+        key: tender-review
+        name: Tender Document Review Process
+        description: Standard review process for tender proposal documents
+        active_version_id: 8fa88cde-824c-47bc-836b-665cd42c2222
+        active_version_number: 2
+        created_at: "2026-05-10T08:00:00Z"
+        updated_at: "2026-05-18T12:30:00Z"
+        has_draft: true
+        versions:
+          - id: 11abcc22-3844-42bc-938b-665cd42c1111
+            status: DRAFT
+            is_valid: true
+            created_by_user_id: 4da18bde-7244-47ac-986c-665cd42caaaa
+            created_at: "2026-05-18T12:00:00Z"
+          - id: 8fa88cde-824c-47bc-836b-665cd42c2222
+            version_number: 2
+            status: PUBLISHED
+            is_valid: true
+            created_by_user_id: 4da18bde-7244-47ac-986c-665cd42caaaa
+            published_at: "2026-05-14T09:00:00Z"
+            created_at: "2026-05-13T15:20:00Z"
+
   headers:
     XRequestId:
       description: >-
@@ -380,7 +552,8 @@ components:
     BadRequest:
       description: >-
         BAD_REQUEST: a path or query parameter is missing or malformed. Details:
-        `invalid version_id: not a valid UUID`, `tenant_id must be a UUID`.
+        `invalid version_id: not a valid UUID`, `invalid id: not a valid UUID`,
+        `tenant_id must be a UUID`. INVALID_INPUT: versions_limit is out of range.
       headers:
         X-Request-ID: { $ref: '#/components/headers/XRequestId' }
         X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
@@ -538,6 +711,125 @@ paths:
         "401": { $ref: '#/components/responses/Unauthorized' }
         "404": { $ref: '#/components/responses/NotFound' }
         "405": { $ref: '#/components/responses/MethodNotAllowed' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "503": { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/internal/workflows/{id}:
+    get:
+      operationId: getInternalWorkflow
+      summary: Read a workflow and its newest versions
+      description: |
+        The body of the public `GET /api/v1/workflows/{id}`, for a service that acts
+        for a tenant with no user. Versions are newest first, at most versions_limit.
+        Writes nothing.
+
+        Responses:
+        - `200` — the workflow.
+        - `400 BAD_REQUEST` — id is not a UUID, or tenant_id is absent, blank or not a UUID (checked in that order); `400 INVALID_INPUT` — versions_limit is not an integer from 1 to 100.
+        - `401 UNAUTHORIZED` — missing or wrong internal caller identity.
+        - `404 NOT_FOUND` — no workflow with this id in this tenant.
+        - `405 METHOD_NOT_ALLOWED` — a method other than GET.
+        - `500 INTERNAL_ERROR` — unexpected failure.
+        - `503 UPSTREAM_UNAVAILABLE` — database outage or the deadline passed.
+      tags: [Internal]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - in: path
+          name: id
+          required: true
+          description: The workflow id; any spelling of a UUID that Go's uuid.Parse accepts.
+          schema: { type: string, format: uuid }
+        - in: query
+          name: tenant_id
+          required: true
+          description: The tenant that owns the workflow; sets the RLS scope of the read. When repeated, the first value is used.
+          schema: { type: string, format: uuid }
+        - in: query
+          name: versions_limit
+          description: Most versions returned in the versions array.
+          schema: { type: integer, default: 20, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: The workflow with its newest versions.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/XRequestId' }
+            X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkflowDetail' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "405": { $ref: '#/components/responses/MethodNotAllowed' }
+        "500": { $ref: '#/components/responses/InternalError' }
+        "503": { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/internal/workflows/{id}/versions/{version_id}/nodes:
+    get:
+      operationId: getInternalVersionNodes
+      summary: List a published version's human tasks and outside waits
+      description: |
+        The body of the public `GET /api/v1/workflows/{id}/versions/{version_id}/nodes`,
+        for a service that acts for a tenant with no user. Reads a PUBLISHED or ARCHIVED
+        version's stored plan with its calls expanded. Writes nothing.
+
+        Responses:
+        - `200` — the version's nodes and waits, in plan order.
+        - `400 BAD_REQUEST` — id or version_id is not a UUID, or tenant_id is absent, blank or not a UUID (checked in that order).
+        - `401 UNAUTHORIZED` — missing or wrong internal caller identity.
+        - `404 NOT_FOUND` — no such version in this workflow and tenant.
+        - `405 METHOD_NOT_ALLOWED` — a method other than GET.
+        - `409 INVALID_VERSION_STATUS` — a DRAFT, or a version with no stored plan.
+        - `500 INTERNAL_ERROR` — the stored plan cannot be read or expanded.
+        - `503 UPSTREAM_UNAVAILABLE` — database outage or the deadline passed.
+      tags: [Internal]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - in: path
+          name: id
+          required: true
+          description: The workflow id; any spelling of a UUID that Go's uuid.Parse accepts.
+          schema: { type: string, format: uuid }
+        - in: path
+          name: version_id
+          required: true
+          description: The workflow version id; any spelling of a UUID that Go's uuid.Parse accepts.
+          schema: { type: string, format: uuid }
+        - in: query
+          name: tenant_id
+          required: true
+          description: The tenant that owns the workflow; sets the RLS scope of the read. When repeated, the first value is used.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The version's nodes.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/XRequestId' }
+            X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VersionNodes' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "405": { $ref: '#/components/responses/MethodNotAllowed' }
+        "409":
+          description: INVALID_VERSION_STATUS — the version is a DRAFT or has no stored plan (detail `workflow version is not in PUBLISHED status`).
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/XRequestId' }
+            X-Trace-ID:   { $ref: '#/components/headers/XTraceId' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+              example:
+                type: "https://errors.company.com/definition/invalid-version-status"
+                title: "Invalid Version Status"
+                status: 409
+                detail: "workflow version is not in PUBLISHED status"
+                instance: "/api/v1/internal/workflows/8fa88cde-824c-47bc-836b-665cd42c2222/versions/11abcc22-3844-42bc-938b-665cd42c1111/nodes"
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
+                errorCode: "INVALID_VERSION_STATUS"
+                timestamp: "2026-11-13T09:30:00Z"
         "500": { $ref: '#/components/responses/InternalError' }
         "503": { $ref: '#/components/responses/ServiceUnavailable' }
 

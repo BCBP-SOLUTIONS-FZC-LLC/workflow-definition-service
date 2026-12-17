@@ -21,9 +21,11 @@ flowchart LR
     CACHE[("Valkey 9\nidempotency · cache")]
     CONSUMER["shared workflow-events\nconsumer (membership-workflow-q)"]
     IAM["iam-service\norg membership API"]
+    TENDER["tender-service"]
 
     FE -->|"REST"| DEF
     EXEC -->|"compiled-plan read\ninternal HTTP"| DEF
+    TENDER -->|"workflow and nodes reads · alias writes\ninternal HTTP"| DEF
     DEF -->|"active-instances · pause-tasks\ninternal HTTP"| EXEC
     DEF -->|"read/write"| DB
     DEF -->|"idempotency · quota cache"| CACHE

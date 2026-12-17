@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -195,12 +196,28 @@ func (h *Handler) GetWorkflow(c *gin.Context) {
 		return
 	}
 
+	h.writeWorkflow(c.Request.Context(), c, tenantID, workflowID)
+}
+
+func (h *Handler) GetInternalWorkflow(c *gin.Context) {
+	workflowID, ok := parseUUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	ctx, tenantID, ok := internalTenantCtx(c)
+	if !ok {
+		return
+	}
+	h.writeWorkflow(ctx, c, tenantID, workflowID)
+}
+
+func (h *Handler) writeWorkflow(ctx context.Context, c *gin.Context, tenantID, workflowID uuid.UUID) {
 	versionsLimit, ok := parseVersionsLimit(c)
 	if !ok {
 		return
 	}
 
-	wf, versions, err := h.workflows.Get(c.Request.Context(), tenantID, workflowID, versionsLimit)
+	wf, versions, err := h.workflows.Get(ctx, tenantID, workflowID, versionsLimit)
 	if err != nil {
 		errResponse(c, err)
 		return

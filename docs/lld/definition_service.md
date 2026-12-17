@@ -30,14 +30,14 @@ The **Workflow Definition Service** acts as the design-time control plane for th
 
 ### 1.1 Technical Stack
 
-- **Language**: Go 1.26
+- **Language**: Go 1.27
 - **HTTP Framework**: Gin (REST APIs)
-- **Shared Middleware Library**: `platform-gincommon/v2` v2.3.0 — the only path for logs, metrics and traces: correlation IDs, OTel HTTP/gRPC spans, the `platform_http_*` Prometheus series, structured Zap logging, panic recovery, gateway header authentication, tenant context propagation, per-route RBAC, per-request timeout middleware, and graceful telemetry shutdown. See §1.6 for the full middleware integration.
+- **Shared Middleware Library**: `platform-gincommon/v2` v2.10.2 — the only path for logs, metrics and traces: correlation IDs, OTel HTTP/gRPC spans, the `platform_http_*` Prometheus series, structured Zap logging, panic recovery, gateway header authentication, tenant context propagation, per-route RBAC, per-request timeout middleware, and graceful telemetry shutdown. See §1.6 for the full middleware integration.
 - **Database**: PostgreSQL (schema: `workflow_definition`)
-- **Database Driver**: `platform-pgcommon/v2 v2.0.1` — wraps `github.com/jackc/pgx/v5` with RLS GUC injection (`app.tenant_id`, `app.user_id`, `app.tenant_roles`), slow-query logging, OTel tracing, Prometheus pool metrics, transaction helpers, pool health check, and a golang-migrate-based `migrate.Runner`. See §1.7 for the full integration.
+- **Database Driver**: `platform-pgcommon/v2` v2.2.1 — wraps `github.com/jackc/pgx/v5` with RLS GUC injection (`app.tenant_id`, `app.user_id`, `app.tenant_roles`), slow-query logging, OTel tracing, Prometheus pool metrics, transaction helpers, pool health check, and a golang-migrate-based `migrate.Runner`. See §1.7 for the full integration.
 - **Database Tooling**: `sqlc` for type-safe query generation, `platform-pgcommon/v2 migrate.Runner` for schema migrations.
 - **Distributed Cache / Store**: Valkey 8.0 (Redis-compatible), via `github.com/redis/go-redis/v9`. Used for: compiled-plan caching, idempotency key deduplication (`Idempotency-Key` header), and distributed draft-edit locking (prevents concurrent draft overwrites between sessions).
-- **Events**: this service publishes none and keeps no outbox. `platform-events/v2` v2.2.1 supplies only the typed envelope that inbound events arrive in. The Definition Service is **API-only on the inbound path** and runs no SQS consumer. Inbound events (`DepartmentMembershipRevoked`, `MembershipRevoked`, `TenantMembershipsPurged`, `TenantStateChanged`) are consumed by the **shared workflow-events consumer** service, which forwards them over HTTP to `POST /api/v1/internal/events`. See §1.8 for the full integration.
+- **Events**: this service publishes none and keeps no outbox. `platform-events/v2` v2.5.0 supplies only the typed envelope that inbound events arrive in. The Definition Service is **API-only on the inbound path** and runs no SQS consumer. Inbound events (`DepartmentMembershipRevoked`, `MembershipRevoked`, `TenantMembershipsPurged`, `TenantStateChanged`) are consumed by the **shared workflow-events consumer** service, which forwards them over HTTP to `POST /api/v1/internal/events`. See §1.8 for the full integration.
 - **Structured Logging**: `go.uber.org/zap` via `platform-gincommon/v2/pkg/logger` — used by middleware chain and all application code. See `coding_style_rules.md §5.1`.
 - **Mocks**: `go.uber.org/mock` (GoMock / `mockgen`) — generates mocks for all `core/port/` interfaces. See §1.5.3.
 
@@ -47,7 +47,7 @@ The Definition Service operates within a broader ecosystem and interacts with th
 
 1. **Frontend / UI**: Supplies the raw BPMN 2.0 XML from the canvas modeler for upload and template editing. During node authoring, the modeler calls Org & Membership directly (`GET /tenants/:id/users?department=:dept&level=:level`) to populate filtered user pickers.
 2. **PostgreSQL**: Stores the compiled DSL, draft XMLs, historical versions, and default node assignee mapping records (`workflow_node_assignee`).
-3. **Internal API (HTTP)**: Serves the compiled plan of a workflow version to the Execution Service and its Temporal Worker on the internal route group, `/api/v1/internal`, specified in `api/internal-openapi.yaml` (§3.4.1).
+3. **Internal API (HTTP)**: Serves the compiled plan of a workflow version to the Execution Service and its Temporal Worker (§3.4.1), and a workflow and a version's nodes to the Tender Service (§3.4.3), on the internal route group, `/api/v1/internal`, specified in `api/internal-openapi.yaml`.
 4. **Org & Membership Service (Outbound REST)**: During publish/execution transactions and validation passes, the Definition Service calls `GET /api/v1/internal/tenants/:t/members/:u/eligibility?department_id=:dept&required_level=:level` as a backend defense-in-depth check to ensure all default assignees are eligible. The call carries the `iam-system` system principal (`x-user-id`, `x-tenant-roles`) and `x-tenant-id`; the tenant in the path is authoritative. The answer is `200` with an `eligible` flag, and `eligible: false` is the only answer that makes an assignee ineligible. Any other status, a `404` included, a transport error and a `200` without the flag are an unavailable dependency, never an ineligible user. The client makes at most 3 attempts, retrying a transport error or a `5xx` after 50 ms, then 100 ms. Any other status ends the call without a retry.
 5. **Event Bus (inbound only)**: This service publishes no events and has no outbox (§7.2, §10.7). It does **not** consume SQS: the shared workflow-events consumer subscribes to `membership-workflow-q` (`iam-membership-events`) and forwards its events (`DepartmentMembershipRevoked`, `MembershipRevoked`, `TenantMembershipsPurged`, `TenantStateChanged`) to `POST /api/v1/internal/events` (§7.4), which invalidates templates or records the tenant for the purge.
 6. **Shared Workflow-Events Consumer (Inbound HTTP)**: A separate engine-wide service consumes the SQS queues and HTTP-routes each envelope to the respective workflow service (Definition or Execution). For the Definition Service it calls the internal `POST /api/v1/internal/events` endpoint.
@@ -433,7 +433,7 @@ Tracing starts once at startup, before the metrics identity is fixed and before 
 5. The service waits for the violation exporter and the tenant purger to return, so neither is mid-query when the pools close; steps 4 and 5 are together bounded by one `SHUTDOWN_GRACE` (default 30 s), and a worker still running when it ends is logged at Warn
 6. DB pools: each drains within its own `SHUTDOWN_POOL_DRAIN_TIMEOUT` (default 10 s), the application pool first, then the system pool
 7. Valkey client closed
-8. gincommon.Shutdown(logger)   — flushes OTel HTTP spans + Zap buffer (platform-gincommon/v2 v2.3.0)
+8. gincommon.Shutdown(logger)   — flushes OTel HTTP spans + Zap buffer (platform-gincommon/v2)
 ```
 
 Tracing and the log buffer flush last, so spans written while the pools drain are exported. The sequence drains and closes both pools. The drain delay, the grace and two pool drains stay within the pod's termination grace period (5 + 30 + 2 x 10 s against 60 s). A listener that fails to bind or stops with an error marks the service draining and stops it at once, without waiting for `SHUTDOWN_DRAIN_DELAY`, then runs the remaining shutdown steps, and the process exits non-zero; a panic in a long-lived goroutine is recovered and logged, and does not stop the others. The violation exporter and the tenant purger are restarted one second after a panic; a panic in any other long-lived goroutine is logged and the goroutine is not restarted. The startup role check tolerates a schema that is not migrated yet.
@@ -1726,6 +1726,8 @@ Complete JSON schemas, parameter rules, and data structures are maintained in th
 | `/readyz` | `GET` | Any | Readiness probe (performs database dependency connection checks, returns 200/503) |
 | `/api/v1/internal/events` | `POST` | Internal (service-to-service) | Ingest a domain-event envelope forwarded by the shared workflow-events consumer (`DepartmentMembershipRevoked`, `MembershipRevoked`, `TenantMembershipsPurged`, `TenantStateChanged`). Not exposed on the public gateway. |
 | `/api/v1/internal/workflow-versions/:version_id/compiled-plan` | `GET` | Internal (service-to-service) | A workflow version and its stored compiled plan, read by the Execution Service (§3.4.1) |
+| `/api/v1/internal/workflows/:id` | `GET` | Internal (service-to-service) | A workflow and its newest versions, read by the Tender Service (§3.4.3) |
+| `/api/v1/internal/workflows/:id/versions/:version_id/nodes` | `GET` | Internal (service-to-service) | The human tasks and outside waits of a published version, read by the Tender Service (§3.4.3) |
 | `/api/v1/internal/connector-aliases` | `GET` | Internal (service-to-service) | List every REST-call connector alias, read by the connector worker |
 | `/api/v1/internal/connector-aliases/rest` | `POST` | Internal (service-to-service) | Create or update a REST-call connector alias |
 | `/api/v1/internal/connector-aliases/rest/:alias` | `DELETE` | Internal (service-to-service) | Delete a REST-call connector alias |
@@ -1951,7 +1953,7 @@ Complete JSON schemas, parameter rules, and data structures are maintained in th
 - **GET** `/workflows/:id/versions/:version_id/nodes`
 - **Semantics**: Lists the nodes of a `PUBLISHED` or `ARCHIVED` version, read from its stored compiled plan with its calls expanded (`dsl.ExpandCalls`, workflow-models LLD §2.6). A node is a stage of the expanded main plan for which `StageDef.CreatesHumanTask()` holds, in a department that is not ignored: the stages the Execution Service checks for eligibility at instance start and keys in `override_map` (`execution_service.md` §5.5). Nodes come in plan order: department by department, a workflow's own lane segments first, then each call's departments in the order the calls are expanded. A department is a lane segment (§4.2): a task where the flow returns to a lane has the key `<lane>~<n>/<task id>`. Segments are numbered in compile order, so a version that adds a task earlier in a lane, or a branch, can renumber an unchanged task's key: node keys are read per version, never carried from one version to the next.
   The same read lists the version's **waits**: the receive tasks and message boundaries of the expanded main plan that no send task of the plan feeds (`dsl.ExternalWaits`, workflow-models LLD §2.6). Only an outside party's answer completes such a wait, and the Execution Service takes that answer by the wait's key (`execution_service.md` §5.11). Waits come in plan order.
-- **Who reads it**: the Tender Service maps a Deliverable's Sections to a workflow's nodes and may name a different assignee per node when it starts the workflow (Tender HLD §6.3, §12.4), and reads the waits to know which instance steps an outside party's answer completes; the workflow UI renders the start-time assignee form from it.
+- **Who reads it**: the Tender Service maps a Deliverable's Sections to a workflow's nodes and may name a different assignee per node when it starts the workflow (Tender HLD §6.3, §12.4), matches a node's `extras` to a Deliverable's tiers, finds the node after a Deliverable in `successors`, and reads the waits to know which instance steps an outside party's answer completes; the workflow UI renders the start-time assignee form from it.
 - **Response (`200 OK`)**:
 
   ```json
@@ -1965,7 +1967,9 @@ Complete JSON schemas, parameter rules, and data structures are maintained in th
         "stage_type": "review",
         "role_level": "reviewer",
         "department": { "id": "CA_Eng::Process_Review", "label": "Engineering", "iam_department_id": "2200a5ae-…" },
-        "default_user_ids": ["018f2d3c-…"]
+        "default_user_ids": ["018f2d3c-…"],
+        "extras": { "tier": "review" },
+        "successors": ["CA_Eng::Process_Review/Approve_Task"]
       }
     ],
     "waits": [
@@ -1978,9 +1982,19 @@ Complete JSON schemas, parameter rules, and data structures are maintained in th
   A wait's `key` is the receive task's node key, or, for a message boundary, `dsl.BoundaryWaitKey(host, boundary id)`: the host stage's node key, or the id of the subprocess or call the boundary is attached to, then `#` and the boundary's BPMN id. `kind` is `receive_task` or `message_boundary`; `message` is the BPMN message name, for display. `waits` is an empty list when the plan has none.
 
   `node_key` is `dsl.NodeKey(department.id, stage)` (workflow-models LLD §2.3), the key the Execution Service accepts in `override_map`. A module task's `department.id` is call-scoped (`<call id>::<department>`), and its `label` and `iam_department_id` are those of the lane the call binds it to. `default_user_ids` are the users the published version assigns when the start request names none for the node.
+
+  `extras` are the properties authored on the task (`<zeebe:property>`), by name, and an empty object when there are none. The service does not interpret them. A `tier` property names the approval tier the task serves, and the Tender Service matches it to a Deliverable's tiers.
+
+  `successors` are the node keys of the steps that follow the node on the forward flow. A caller that forces an instance past a node takes its target from them:
+  1. Within a department the successor is the next stage. After the last stage it is the first stage of the step that follows.
+  2. After an exclusive or parallel split there is one successor per branch, in branch order. A branch with no step of its own gives the step after the join.
+  3. The last step of a parallel branch has the step after the join as its successor. The Execution Service refuses a force-forward to it while the parallel step is open (`execution_service.md` §5.10).
+  4. A flow that reverts to earlier work gives no successor, and a boundary path is no successor of its host. The steps inside a boundary path have their own successors, and its last step has none.
+  5. A successor can be a connector, send or receive step. `nodes` lists only human tasks, so such a key is not in it.
+  6. The list is empty when the path ends at the node.
 - **Response (`409 Conflict`, `INVALID_VERSION_STATUS`)**: the version is a `DRAFT`, which has no stored plan.
 - **Response (`404 Not Found`)**: no such version under this workflow.
-- **Implementation**: the version read, then the stored plan's expanded main plan (§7.5), a walk of its departments, and `dsl.ExternalWaits` over the expanded collaboration. Nothing is written.
+- **Implementation**: the version read, then the stored plan's expanded main plan (§7.5), a walk of its departments, a walk of its steps for the successors, and `dsl.ExternalWaits` over the expanded collaboration. Nothing is written.
 
 #### 3.3.13 Export Workflow BPMN
 
@@ -2168,9 +2182,9 @@ The Definition Service and the Execution Service call each other over HTTP, on e
 - The public and internal OpenAPI documents are served as files at `/api/openapi.yaml` and `/api/internal-openapi.yaml`, so Swagger UI at `/swagger/` can load them. Swagger UI offers the internal document beside the public one.
 - `GET /asyncapi` renders `api/asyncapi.yaml` as an HTML page. It exposes the contract and never tenant data. A schema reference cycle in the document is rendered once and does not end the process. An unreadable document answers the `500` problem.
 
-**Authentication.** Internal calls follow the convention the IAM services use among themselves. A caller sends the reserved system identity: `x-tenant-roles` holding `iam-system` and an `x-user-id`, and `x-tenant-id` when the call concerns one tenant. The callee answers a request without both with `401` and a ProblemDetails body. The headers are not a credential. Mutual TLS in the mesh names the calling workload by its service account, and the authorization policy admits each internal route group for its own callers only. The policy holds one rule per route group: `events` (`/api/v1/internal/events`) admits the shared events consumer; `compiled-plans` (`/api/v1/internal/workflow-versions/*`) admits the Execution Service API and the Execution Service worker; `connector-alias-read` (`/api/v1/internal/connector-aliases`) admits the Execution Service connector worker; `connector-alias-write` (`/api/v1/internal/connector-aliases/*`) admits the service that owns the aliases, the Tender Service, a placeholder until Platform confirms it. A route group with no caller has no rule and stays closed, and a first rule admits every path outside `/api/v1/internal/` so that gateway traffic, the probes and the metrics are unaffected. A Kubernetes NetworkPolicy admits the named caller pods on the HTTP port: the Execution Service and the shared events consumer from the release namespace, and the alias writer from its own namespace through an `allowedCallers` entry with a `namespaceSelector`. The namespace `tender-app` and the pod `tender-service` of the alias writer are placeholders until Platform confirms them. Every caller of every route group appears in both the authorization policy and the NetworkPolicy, because a caller the NetworkPolicy does not admit never reaches the mesh check. The policy needs a sidecar with mutual TLS on both ends, and the mesh-wide `PeerAuthentication` is Platform's. The chart refuses to render with the policy off for `staging` and `prod` unless it is explicitly allowed, since only the NetworkPolicy would then stand in front of the internal routes. A request refused for a missing system identity is counted in `workflow_definition_service_system_caller_rejected_total` with the reason `missing_user` or `missing_role`. The router matches the raw path and answers `404` for a path with an encoded slash (§1.6.1), so the policy and the router read an internal path the same way. No shared secret exists, and a local run without a mesh trusts the headers.
+**Authentication.** Internal calls follow the convention the IAM services use among themselves. A caller sends the reserved system identity: `x-tenant-roles` holding `iam-system` and an `x-user-id`, and `x-tenant-id` when the call concerns one tenant. The callee answers a request without both with `401` and a ProblemDetails body. The headers are not a credential. Mutual TLS in the mesh names the calling workload by its service account, and the authorization policy admits each internal route group for its own callers only. The policy holds one rule per route group: `events` (`/api/v1/internal/events`) admits the shared events consumer; `compiled-plans` (`/api/v1/internal/workflow-versions/*`) admits the Execution Service API and the Execution Service worker; `workflow-reads` (`/api/v1/internal/workflows/*`) admits the Tender Service; `connector-alias-read` (`/api/v1/internal/connector-aliases`) admits the Execution Service connector worker; `connector-alias-write` (`/api/v1/internal/connector-aliases/*`) admits the service that owns the aliases, the Tender Service, a placeholder until Platform confirms it. A route group with no caller has no rule and stays closed, and a first rule admits every path outside `/api/v1/internal/` so that gateway traffic, the probes and the metrics are unaffected. A Kubernetes NetworkPolicy admits the named caller pods on the HTTP port: the Execution Service and the shared events consumer from the release namespace, and the Tender Service, which reads workflows and writes the aliases, from its own namespace through an `allowedCallers` entry with a `namespaceSelector`. The namespace `tender-app` and the pod `tender-service` are placeholders until Platform confirms them. Every caller of every route group appears in both the authorization policy and the NetworkPolicy, because a caller the NetworkPolicy does not admit never reaches the mesh check. The policy needs a sidecar with mutual TLS on both ends, and the mesh-wide `PeerAuthentication` is Platform's. The chart refuses to render with the policy off for `staging` and `prod` unless it is explicitly allowed, since only the NetworkPolicy would then stand in front of the internal routes. A request refused for a missing system identity is counted in `workflow_definition_service_system_caller_rejected_total` with the reason `missing_user` or `missing_role`. The router matches the raw path and answers `404` for a path with an encoded slash (§1.6.1), so the policy and the router read an internal path the same way. No shared secret exists, and a local run without a mesh trusts the headers.
 
-**Tenant scope.** The tenant travels in the request, as a `tenant_id` query parameter or body field, or in the event envelope. The handler sets the `app.tenant_id` GUC from it before any database access.
+**Tenant scope.** The tenant travels in the request, as a `tenant_id` query parameter or body field, or in the event envelope. The handler sets the `app.tenant_id` GUC from it before any database access. The request log of a read names the query's tenant as `tenant_id`, whatever `x-tenant-id` the caller sends.
 
 ---
 
@@ -2200,6 +2214,15 @@ From the Execution Service's internal document (`execution_service.md` §5.3):
 - **Retries**: the client (`internal/adapter/outbound/http/execution_client.go`) makes 3 attempts, each bounded by `EXECUTION_CLIENT_TIMEOUT`. It retries a transport error or a `5xx` after 50ms, then 100ms, capped at 500ms.
 - **Errors**: any failure is `UPSTREAM_UNAVAILABLE` (`503`), and the archive is never committed while the guard is unresolved.
 - **Address**: `EXECUTION_SERVICE_URL`. With it empty (`APP_ENV=dev` only) no client is built: the archive guard is skipped and no tasks are paused.
+
+#### 3.4.3 Served — workflow and version nodes
+
+- **GET** `/api/v1/internal/workflows/{id}?tenant_id={uuid}&versions_limit={1..100}`
+- **GET** `/api/v1/internal/workflows/{id}/versions/{version_id}/nodes?tenant_id={uuid}`
+- **Callers**: the Tender Service. Its jobs start a Stage for a tenant with no user, so they hold no gateway identity and cannot use the public routes.
+- **Response (`200 OK`)**: the bodies of the public `GET /workflows/:id` (§3.3.3) and `GET /workflows/:id/versions/:version_id/nodes` (§3.3.12.2), from the same reads. `versions_limit` defaults to 20.
+- **Errors**: those of the public routes, except that the identity is the system caller's and the tenant is the query's. `400 BAD_REQUEST` for a path id or a `tenant_id` that is not a UUID, the path ids checked first; `400 INVALID_INPUT` for `versions_limit`; `401`; `404` when the tenant has no such workflow or version; `409 INVALID_VERSION_STATUS` for the nodes of a `DRAFT` or of a version with no stored plan; `503 UPSTREAM_UNAVAILABLE`; `500`.
+- **Cache**: none. Each call reads Postgres under the tenant's row-level security.
 
 ## 4. Core Modules: Parser, Compiler & Validation
 
@@ -4267,7 +4290,7 @@ All automated tests live under `test/` (black-box) or co-located `_test.go` file
 | Integration — repository (`test/integration/postgres`) | testcontainers real Postgres; `migrate.Runner` applied | RLS: cross-tenant read with foreign GUC returns zero rows; `WITH CHECK` rejects INSERT with foreign `tenant_id`; single-draft partial-unique index blocks second DRAFT row; `record_version` trigger increments on every UPDATE; `statusOrNotFound` returns correct sentinel (absent vs wrong-status) |
 | Integration — idempotency middleware | Real Valkey container | Cache hit replays stored response; body-hash mismatch → 409 `IDEMPOTENCY_KEY_REPLAY`; absent header passes through transparently; nil cache passes through transparently |
 | Integration — draft concurrency | testcontainers Postgres | Two concurrent PUT /draft with same `record_version` → one wins 200, one gets `DRAFT_CONCURRENCY` 409 |
-| Contract — internal API | The real router (`test/contract`) | Every response of the compiled-plan read is one `api/internal-openapi.yaml` declares; both documents are valid OpenAPI 3; `make contract-breaking` lists each breaking change against `main` as a warning to announce, and never fails on one, and `make contract-check` a copy whose callee breaks a route the caller uses |
+| Contract — internal API | The real router (`test/contract`) | Every response of the compiled-plan, workflow and version-nodes reads is one `api/internal-openapi.yaml` declares; both documents are valid OpenAPI 3; `make contract-breaking` lists each breaking change against `main` as a warning to announce, and never fails on one, and `make contract-check` a copy whose callee breaks a route the caller uses |
 | Event correctness | Unit (`core/service`) | No event is emitted by Publish, Promote, Clone, or Archive — this service has no outbound event of any kind (§7.2); the pause-tasks call made with the correct `tenantID`/`userID` on membership revocation |
 | Security | Integration | DB role has `BYPASSRLS=false`; BPMN with XXE → 400 `INVALID_BPMN_XML`; BPMN token bomb → 400 `INVALID_BPMN_XML`; missing `x-tenant-id` → 401; cross-tenant GUC → zero rows; `RLSCrossTenantAccess` alert rule fires when counter increments |
 | Smoke (post-deploy) | Scripted | `/healthz` 200; `/readyz` 200 with `db_utilization`; one `GET /workflows`; one internal compiled-plan read for a known PUBLISHED version |
@@ -4276,10 +4299,13 @@ All automated tests live under `test/` (black-box) or co-located `_test.go` file
 
 | Gate | Job | Pass criterion |
 | --- | --- | --- |
-| Unit coverage | `coverage` | ≥ 95% line coverage against `./internal/...` excluding `postgres/`, `postgres/db/`, `port/mocks/` |
-| Unit tests | `Test` | All `./internal/...` and `./test/unit/...` tests pass with `-race` |
-| Integration tests | `Iint` | All `./test/integration/...` tests pass against a fresh testcontainers Postgres |
-| RLS isolation | `Iint` | Cross-tenant read returns zero rows; `WITH CHECK` rejects foreign `tenant_id` |
+| Unit coverage | `validate-test` | ≥ 95% line coverage against `./internal/...` excluding `postgres/`, `postgres/db/`, `port/mocks/` |
+| Unit tests | `validate-test` | All `./internal/...` and `./test/unit/...` tests pass with `-race` |
+| Integration tests | `validate-test` | All `./test/integration/...` tests pass against a fresh testcontainers Postgres |
+| RLS isolation | `validate-test` | Cross-tenant read returns zero rows; `WITH CHECK` rejects foreign `tenant_id` |
+| Compatibility | `validate-test` | The Execution Service's compatibility suite passes against this checkout |
+| Static checks | `validate-quality` | Format, tidy, vet, lint, contracts, chart, alert rules, vulnerabilities and the CHANGELOG entry |
+| Dependencies | `validate-dependencies` | OWASP Dependency-Check finds nothing at CVSS 7 or above in `go.mod` |
 
 ---
 
@@ -5158,6 +5184,9 @@ Developer documentation is the repository's Markdown: `README.md`, `ARCHITECTURE
 | 1.110 | 2026-12-03 | **Two creates of one module process id are ordered by a lock** (§3.3.18). The create transaction takes a lock on the process id before it checks and inserts, held until the transaction ends. A tenant create and a global create of one process id at once used to rely on serialization retries alone; when the other create was still in progress, every retry could fail and the request was answered `503 UPSTREAM_UNAVAILABLE`. The second create now waits for the first, then is refused `409 MODULE_PROCESS_ID_CONFLICT`. |
 | 1.111 | 2026-12-03 | **A task's due and follow-up dates may be relative to the instance's base date** (§3.1.4 code 45). The validator accepts a `dueDate` or `followUpDate` that is an RFC 3339 date-time or an ISO 8601 duration with an optional sign, such as `-P5D` or `PT4H`, which the Execution Service measures from the base date of the instance (Execution LLD rev 1.184). Any other value is still refused with `INVALID_TASK_SCHEDULE`, whose message names both forms. |
 | 1.112 | 2026-12-04 | **Revision 1.111 cites the right Execution revision.** It named Execution LLD rev 1.183; relative dates are Execution LLD rev 1.184. |
+| 1.113 | 2026-12-16 | **A calling service reads a workflow and a version's nodes on the internal API** (§3.4, §3.4.3). `GET /api/v1/internal/workflows/:id` and `GET /api/v1/internal/workflows/:id/versions/:version_id/nodes` answer the bodies of the public routes to a system caller, for the tenant of the `tenant_id` query. The Tender Service's jobs act for a tenant with no user and could not use the public routes. The mesh policy gains the route group `workflow-reads`, which admits the Tender Service. The request log of an internal read names the tenant it read. |
+| 1.114 | 2026-12-16 | **Go 1.27 and the current platform libraries** (§1.1). The service builds with Go 1.27.5 on `platform-gincommon/v2` v2.10.2, `platform-pgcommon/v2` v2.2.1 and `platform-events/v2` v2.5.0. CI and the release run OWASP Dependency-Check on `go.mod` and fail at CVSS 7. The CI jobs are those of the IAM services, and the Execution Service's compatibility suite runs in the test job (§12.1). No route, schema or event changes. |
+| 1.115 | 2026-12-16 | **The nodes read returns each node's extras and successors** (§3.3.12.2, §3.4.3). Each node of a published version carries `extras`, the properties authored on its task, and `successors`, the node keys that follow it on the forward flow, on the public and the internal route. The Tender Service reads a node's tier from `extras` and finds the step after a Deliverable in `successors`. The designer guide states that the back flow of an approve and reject loop needs a condition, because the Execution Service picks a gateway's path from the task result alone. |
 ---
 
 ## Appendix E: Open Items

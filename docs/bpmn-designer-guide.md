@@ -152,7 +152,7 @@ Each outgoing flow needs a condition expression, except one default flow that is
 
 **2. Approve / reject loop** (a task can be sent back for rework)
 
-The back-edge (revert path) returns to a previous task. No condition expressions are needed — the Execution Service routes based on whether the user approved or rejected the task. The gateway must always have at least one forward exit even when a rejection path exists.
+The back-edge (revert path) returns to a previous task. Give the back-edge a condition, such as `= decision = "reject"`, and make the forward exit the default flow. The Execution Service picks the path from the result of the task before the gateway; it has no other way to tell an approval from a rejection. Without a condition on the back-edge the gateway takes the first flow without one every time, so the work always goes forward or always goes back. The gateway must always have at least one forward exit even when a rejection path exists.
 
 The loop can run as many times as the reviewer keeps rejecting — every rejection sends the work back again, and the gateway is re-checked each time the reworked task is completed. There is one safety limit: after **50** trips around the same loop the instance stops with an error rather than continuing. A real process never comes close, so hitting it means something is wrong with the workflow and an operator needs to look. Draw the loop as you want it to behave; there is nothing to configure.
 
@@ -184,22 +184,19 @@ Decision XOR ──┤
 
 Each outgoing flow must have a condition, except one default flow: the Execution Service takes the first flow without a condition when no condition holds, so a second flow without one can never run (`GATEWAY_BRANCH_WITHOUT_CONDITION`, a warning). The variable names (like `decision`) are agreed with engineering — they are set at runtime by the task worker.
 
-### When you do NOT need them
-
-**Approve / reject loops** — the user either continues or reverts to a previous task:
+**Approve / reject loops** — the task result says whether the work goes forward or back:
 
 ```
-Prep → XOR ──(approve: forward)──→ Review
-        │
-        └──(reject: revert)──────→ Prep
+Review → XOR ──(default)──────────────→ Approve
+          │
+          └──(decision = "reject")────→ Prep
 ```
 
-No condition expressions needed. The Execution Service reads the task signal directly:
+The back-edge carries the condition and the forward flow is the default. A task result with `decision` set to `reject` sends the work back; any other result, or no result, sends it forward.
 
-- User clicks **Continue / Approve** → forward branch fires.
-- User clicks **Reject / Revert** → back-edge fires.
+### What the condition reads
 
-The compiled plan already knows the target of each branch from the BPMN element IDs — conditions are not evaluated for approve/reject decisions.
+A condition reads the result of the last completed task before the gateway. When a receive task sits right before the gateway, it reads the variables of the outside answer instead; an answer without variables leaves the earlier task's result in place.
 
 ### Format
 
@@ -308,12 +305,12 @@ All tasks in the same lane, straight sequence flows, no gateways.
 ### Approval with rework (revert loop)
 
 ```
-Start → Prep → XOR → Review → End
-                │
-                └──(reject)──→ Prep
+Start → Prep → Review → XOR ──(default)──────────→ Approve → End
+                         │
+                         └──(decision = "reject")─→ Prep
 ```
 
-XOR has two exits: forward and back. No condition expressions needed.
+XOR has two exits: forward and back. The back exit has the condition `= decision = "reject"`; the forward exit is the default flow.
 
 ### Multi-department parallel work
 
@@ -373,7 +370,7 @@ Pool "Docs Prep" (a module with two open lanes, Sender and Receiver)
 - [ ] Every task has been stamped with the IAM element template (stage type + assignment)
 - [ ] Send/receive tasks reference a `<bpmn:message>` definition
 - [ ] XOR gateways with multiple forward paths have a condition on every outgoing flow but one default flow
-- [ ] Revert loops always have a forward exit
+- [ ] Revert loops always have a forward exit, and a condition on the flow that goes back
 - [ ] Sub-processes have start and end events inside them
 - [ ] No disallowed elements (script task, business rule task, etc.)
 - [ ] Every callActivity names a published library module, or a process in this file, pinned with `versionTag` where the workflow must not move with the module

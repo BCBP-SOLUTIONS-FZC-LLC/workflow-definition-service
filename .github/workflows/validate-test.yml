@@ -1,17 +1,15 @@
 name: Validate Test
 
 # Reusable workflow — called by ci.yml and release.yml. Unit + integration
-# tests (race + coverage, merged into one profile), arch-lint. Requires a
-# sibling `generate` job to run first in the caller workflow and upload a
-# `generated` artifact (sqlc/mocks), which this workflow downloads
-# rather than regenerating. See validate-quality.yml for the static-check
-# counterpart (fmt/tidy/vet/lint/vuln/Dockerfile pin).
+# tests (race + coverage, merged into one profile), arch-lint, the black-box checks
+# and the Execution Service's compatibility suite against this checkout. See
+# validate-quality.yml for the static checks.
 
 "on":
   workflow_call:
     inputs:
       skip:
-        description: 'True for a draft, a documentation-only change or a PR with the skip-ci label; every job then reports skipped, so the required checks pass instead of waiting'
+        description: 'True for a draft or a PR with the skip-ci label; every job then reports skipped, so the required checks pass instead of waiting'
         type: boolean
         required: false
         default: false
@@ -20,19 +18,10 @@ name: Validate Test
         type: string
         required: false
         default: ''
-      compat_peer_ref:
-        description: 'Branch or tag of the Execution Service the compat job runs against; empty means the branch named like this one if the Execution Service has it, otherwise main'
-        type: string
-        required: false
-        default: ''
-      compat_consumer_ref:
-        description: 'Branch or tag of the Workflow-Events Consumer the compat job runs; empty means the branch named like this one if the Workflow-Events Consumer has it, otherwise main'
-        type: string
-        required: false
-        default: ''
 
 permissions:
   contents: read
+  packages: read # the peers' images of the black-box checks
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
@@ -44,7 +33,7 @@ jobs:
     name: test
     if: ${{ !inputs.skip }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       TESTCONTAINERS_RYUK_DISABLED: "true"
       DOCKER_HOST: unix:///var/run/docker.sock
@@ -65,16 +54,18 @@ jobs:
           cache-dependency-path: |
             go.sum
             go.mod
+            .github/workflows/validate-test.yml
 
       - name: Configure private module access
         env:
           GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
         run: .github/scripts/configure-private-module-access.sh
 
-      - uses: actions/download-artifact@v4
+      - name: Generate sqlc and mocks
+        uses: ./.github/actions/generate-code
         with:
-          name: generated
-          path: internal
+          go-private-token: ${{ secrets.GO_PRIVATE_TOKEN }}
+          go-ready: 'true'
 
       - name: Download modules
         run: go mod download
@@ -134,6 +125,13 @@ jobs:
       - name: Install uv
         run: python3 -m pip install --user uv==0.13.7
 
+      - name: Log in to GHCR
+        uses: docker/login-action@v4.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Black-box checks (Hurl and Schemathesis against the running stack)
         run: |
           export PATH="$HOME/.local/bin:$PATH"
@@ -148,37 +146,17 @@ jobs:
             .coverage/schemathesis/*.xml
           if-no-files-found: ignore
 
-  compat:
-    name: compat
-    if: ${{ !inputs.skip }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      TESTCONTAINERS_RYUK_DISABLED: "true"
-      AWS_ACCESS_KEY_ID: test # pragma: allowlist secret
-      AWS_SECRET_ACCESS_KEY: test # pragma: allowlist secret
-      AWS_EC2_METADATA_DISABLED: "true"
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-          persist-credentials: false
-          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
-
+      # The compatibility suite starts here: the peer checkouts come last, so no check above reads them.
       - name: Resolve the Execution Service ref
         id: peer
         env:
-          PEER_REF: ${{ inputs.compat_peer_ref }}
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
           READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
         run: |
           set -euo pipefail
-          ref="$PEER_REF"
-          if [ -z "$ref" ]; then
-            ref=main
-            if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-execution-service.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
-              ref="$HEAD_REF"
-            fi
+          ref=main
+          if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-execution-service.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
+            ref="$HEAD_REF"
           fi
           echo "Execution Service ref: ${ref}"
           echo "ref=${ref}" >> "$GITHUB_OUTPUT"
@@ -195,17 +173,13 @@ jobs:
       - name: Resolve the Workflow-Events Consumer ref
         id: consumer
         env:
-          CONSUMER_REF: ${{ inputs.compat_consumer_ref }}
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
           READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
         run: |
           set -euo pipefail
-          ref="$CONSUMER_REF"
-          if [ -z "$ref" ]; then
-            ref=main
-            if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-event-consumer.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
-              ref="$HEAD_REF"
-            fi
+          ref=main
+          if git ls-remote --exit-code --heads "https://x-access-token:${READ_TOKEN}@github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-event-consumer.git" "refs/heads/${HEAD_REF}" >/dev/null 2>&1; then
+            ref="$HEAD_REF"
           fi
           echo "Workflow-Events Consumer ref: ${ref}"
           echo "ref=${ref}" >> "$GITHUB_OUTPUT"
@@ -219,32 +193,14 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN }}
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: |
-            go.sum
-            go.mod
-            peer/execution_service/go.sum
-            peer/event_consumer/go.sum
+      - name: Generate (sqlc) for the Execution Service
+        run: make -C peer/execution_service generate-sqlc SQLC="$GITHUB_WORKSPACE/.tools/sqlc"
 
-      - name: Configure private module access
-        env:
-          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
-        run: .github/scripts/configure-private-module-access.sh
-
-      - name: Cache sqlc
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/bin
-          key: sqlc-${{ runner.os }}-${{ hashFiles('Makefile') }}
-
-      - name: Generate (sqlc) for both services
-        run: |
-          [ -x "$RUNNER_TEMP/bin/sqlc" ] || GOBIN="$RUNNER_TEMP/bin" go install "github.com/sqlc-dev/sqlc/cmd/sqlc@$(awk '/^SQLC_VERSION/ {print $3}' Makefile)"
-          make generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
-          make -C peer/execution_service generate-sqlc SQLC="$RUNNER_TEMP/bin/sqlc"
-
+      # auto: Execution's Makefile pins its own Go patch, which refuses to build a newer go.mod here.
       - name: Execution's compatibility suite against this checkout
-        run: make -C peer/execution_service test-compat DEFINITION_SERVICE_DIR="$GITHUB_WORKSPACE" EVENT_CONSUMER_DIR="$GITHUB_WORKSPACE/peer/event_consumer"
+        env:
+          AWS_ACCESS_KEY_ID: test # pragma: allowlist secret
+          AWS_SECRET_ACCESS_KEY: test # pragma: allowlist secret
+          AWS_EC2_METADATA_DISABLED: 'true'
+          TESTCONTAINERS_RYUK_DISABLED: 'true'
+        run: make -C peer/execution_service test-compat GOTOOLCHAIN=auto DEFINITION_SERVICE_DIR="$GITHUB_WORKSPACE" EVENT_CONSUMER_DIR="$GITHUB_WORKSPACE/peer/event_consumer"
