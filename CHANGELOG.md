@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Changed (2026-12-17 — connector catalogue at workflow-connectors v2.5.0, LLD rev 1.116)
+
+- **`workflow-connectors/v2` v2.4.0 → v2.5.0.** The `send-email` entry of the connector registry lists `recipients` and `attachments` among its outputs, so a workflow step can map the addresses an accepted mail went to and the files it carried. No route, schema or event changes.
+
 ### Added (2026-12-16 — extras and successors of a node, LLD rev 1.115)
 
 - **The nodes read returns `extras` and `successors` for each node,** on `GET /api/v1/workflows/{id}/versions/{version_id}/nodes` and on the internal route of the same name. `extras` holds the properties authored on the task, such as the `tier` the Tender Service matches to a Deliverable. `successors` holds the node keys that follow on the forward flow, so a caller can find the next step without the plan. Both are always present; an empty object or array when there are none.

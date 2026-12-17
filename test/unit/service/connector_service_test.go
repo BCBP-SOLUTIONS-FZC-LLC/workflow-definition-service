@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-connectors/v2/pkg/registry"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/domain"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/workflow-definition-service/internal/core/service"
 )
@@ -282,6 +283,20 @@ func TestConnectorService_Registry(t *testing.T) {
 	svc := service.NewConnectorService(service.ConnectorDeps{})
 	defs := svc.Registry(context.Background())
 	assert.NotEmpty(t, defs)
+}
+
+func TestConnectorService_Registry_SendEmailOutputsNameRecipientsAndAttachments(t *testing.T) {
+	svc := service.NewConnectorService(service.ConnectorDeps{})
+
+	def, ok := svc.Registry(context.Background())[registry.TypeSendEmail]
+	require.True(t, ok)
+
+	var outputs []string
+	for _, f := range def.Outputs {
+		outputs = append(outputs, f.Name)
+	}
+	assert.Contains(t, outputs, "recipients")
+	assert.Contains(t, outputs, "attachments")
 }
 
 func TestConnectorService_WriteCredential_ChatNotifyIsRefused(t *testing.T) {
