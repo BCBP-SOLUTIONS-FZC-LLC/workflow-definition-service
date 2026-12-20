@@ -32,7 +32,7 @@ The **Workflow Definition Service** acts as the design-time control plane for th
 
 - **Language**: Go 1.27
 - **HTTP Framework**: Gin (REST APIs)
-- **Shared Middleware Library**: `platform-gincommon/v2` v2.10.2 — the only path for logs, metrics and traces: correlation IDs, OTel HTTP/gRPC spans, the `platform_http_*` Prometheus series, structured Zap logging, panic recovery, gateway header authentication, tenant context propagation, per-route RBAC, per-request timeout middleware, and graceful telemetry shutdown. See §1.6 for the full middleware integration.
+- **Shared Middleware Library**: `platform-gincommon/v2` v2.12.0 — the only path for logs, metrics and traces: correlation IDs, OTel HTTP/gRPC spans, the `platform_http_*` Prometheus series, structured Zap logging, panic recovery, gateway header authentication, tenant context propagation, per-route RBAC, per-request timeout middleware, and graceful telemetry shutdown. See §1.6 for the full middleware integration.
 - **Database**: PostgreSQL (schema: `workflow_definition`)
 - **Database Driver**: `platform-pgcommon/v2` v2.2.1 — wraps `github.com/jackc/pgx/v5` with RLS GUC injection (`app.tenant_id`, `app.user_id`, `app.tenant_roles`), slow-query logging, OTel tracing, Prometheus pool metrics, transaction helpers, pool health check, and a golang-migrate-based `migrate.Runner`. See §1.7 for the full integration.
 - **Database Tooling**: `sqlc` for type-safe query generation, `platform-pgcommon/v2 migrate.Runner` for schema migrations.
@@ -5188,6 +5188,7 @@ Developer documentation is the repository's Markdown: `README.md`, `ARCHITECTURE
 | 1.114 | 2026-12-16 | **Go 1.27 and the current platform libraries** (§1.1). The service builds with Go 1.27.5 on `platform-gincommon/v2` v2.10.2, `platform-pgcommon/v2` v2.2.1 and `platform-events/v2` v2.5.0. CI and the release run OWASP Dependency-Check on `go.mod` and fail at CVSS 7. The CI jobs are those of the IAM services, and the Execution Service's compatibility suite runs in the test job (§12.1). No route, schema or event changes. |
 | 1.115 | 2026-12-16 | **The nodes read returns each node's extras and successors** (§3.3.12.2, §3.4.3). Each node of a published version carries `extras`, the properties authored on its task, and `successors`, the node keys that follow it on the forward flow, on the public and the internal route. The Tender Service reads a node's tier from `extras` and finds the step after a Deliverable in `successors`. The designer guide states that the back flow of an approve and reject loop needs a condition, because the Execution Service picks a gateway's path from the task result alone. |
 | 1.116 | 2026-12-17 | **Connector catalogue at `workflow-connectors/v2` v2.5.0** (§1.1, §10.14). The `send-email` entry lists `recipients` and `attachments` among its outputs, so a workflow step can map the addresses an accepted mail went to and the files it carried. No route, schema or event changes. |
+| 1.117 | 2026-12-20 | **`platform-gincommon/v2` v2.12.0** (§1.1). The observability registry adds entries for the browser SDK and approves the encryption library's metrics. No metric, route, schema or event of this service changes. |
 ---
 
 ## Appendix E: Open Items
