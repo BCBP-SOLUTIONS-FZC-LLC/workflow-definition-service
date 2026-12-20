@@ -116,7 +116,8 @@ jobs:
           GOBIN="$PWD/.tools" go install github.com/oasdiff/oasdiff@v1.32.1
           make contract-breaking
 
-      # The copy of the Execution Service's spec must match its source: the same-named branch if it has one, otherwise main.
+      # The copy of the Execution Service's spec must match its source (the same-named branch if it has one, otherwise main),
+      # or differ only in ways that cannot break the routes this service calls (oasdiff, routes in api/contracts/SOURCES).
       - name: Contract copy check
         env:
           GH_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
