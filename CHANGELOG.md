@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Changed (2026-12-20 — platform-gincommon v2.12.0, LLD rev 1.117)
+
+- **`platform-gincommon/v2` v2.10.2 → v2.12.0.** The registry adds entries for the browser SDK and approves the encryption library's three metrics; no metric of this service changes. `docs/observability/metric-registry.md` names the new registry version.
+- **The contract copy check fails only on a breaking change to a route this service calls,** as in the Execution Service and the Event Consumer: `api/contracts/SOURCES` names the two Execution routes it calls (active instances of a workflow, pausing a user's tasks), and a copy that differs elsewhere passes. The Execution spec copy is refreshed to its `main` (`cc21256`).
+
 ### Changed (2026-12-17 — connector catalogue at workflow-connectors v2.5.0, LLD rev 1.116)
 
 - **`workflow-connectors/v2` v2.4.0 → v2.5.0.** The `send-email` entry of the connector registry lists `recipients` and `attachments` among its outputs, so a workflow step can map the addresses an accepted mail went to and the files it carried. No route, schema or event changes.

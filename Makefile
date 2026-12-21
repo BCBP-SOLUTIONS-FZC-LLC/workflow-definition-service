@@ -368,13 +368,13 @@ design-sync-check:
 design-sync-check-test:
 	@.github/scripts/design-sync-check_test.sh
 
-## contract-check: Fail if a copied contract in api/contracts differs from its source; the source ref is the same-named branch of the source repo if it exists, else main (CONTRACT_SRC_REF overrides, CONTRACT_SRC_DIR=<checkout> reads it locally)
+## contract-check: Fail if a copied contract in api/contracts has a breaking change in its source on a route this service calls (routes in SOURCES); the source ref is the same-named branch of the source repo if it exists, else main (CONTRACT_SRC_REF overrides, CONTRACT_SRC_DIR=<checkout> reads it locally)
 contract-check:
-	@.github/scripts/contract-check.sh
+	@OASDIFF=$(OASDIFF) .github/scripts/contract-check.sh
 
 ## contract-check-test: Test the contract-check script against throwaway repositories
 contract-check-test:
-	@.github/scripts/contract-check_test.sh
+	@OASDIFF=$(OASDIFF) .github/scripts/contract-check_test.sh
 
 ## contract-breaking: Report (never fail on) the breaking changes to api/internal-openapi.yaml and docs/swagger/openapi.yaml against CONTRACT_BASE_REF (default origin/main)
 contract-breaking:
