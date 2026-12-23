@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Changed (2026-12-23 — platform-gincommon v2.13.0 and platform-events v2.7.0, LLD rev 1.118)
+
+- **`platform-gincommon/v2` v2.12.0 → v2.13.0 and `platform-events/v2` v2.5.0 → v2.7.0.** This service uses only the envelope of platform-events, which is unchanged. `docs/observability/metric-registry.md` names the new registry version.
+- **The check for field names in the wrong letter case is the library's** (`gincommon.StrictShouldBindJSONWith`). A refusal now names wrong-case and unknown fields together. A value of the wrong JSON type is reported before a wrong-case name. A wrong-case name beside a number too large for a 64-bit float is no longer refused.
+- **Visible changes.** A body that is not an object answers `The request body must be an object.`, not that it is not valid JSON. The problem member `instance` is the escaped path as received. A 5xx log entry carries `error_type` and `error_chain`.
+
 ### Changed (2026-12-20 — platform-gincommon v2.12.0, LLD rev 1.117)
 
 - **`platform-gincommon/v2` v2.10.2 → v2.12.0.** The registry adds entries for the browser SDK and approves the encryption library's three metrics; no metric of this service changes. `docs/observability/metric-registry.md` names the new registry version.

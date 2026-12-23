@@ -1,11 +1,9 @@
 package handler
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -137,13 +135,6 @@ func (h *Handler) bindErrResponse(c *gin.Context, err error) {
 }
 
 func bindProblem(err error) *problem.Error {
-	if unknown, ok := errors.AsType[*unknownFieldsError](err); ok {
-		fields := make([]problem.FieldError, len(unknown.names))
-		for i, name := range unknown.names {
-			fields[i] = problem.FieldError{Field: name, Message: "is not a known field"}
-		}
-		err = problem.NewValidationError(fields...).WithCause(err)
-	}
 	return gincommon.BindingError(err)
 }
 
@@ -256,31 +247,10 @@ func matchedSentinel(err error, sentinels ...error) string {
 const maxEchoedFieldName = 64
 
 func bindStrictJSON(c *gin.Context, obj any) error {
-	if c.Request == nil || c.Request.Body == nil {
-		return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
-	}
-	body, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		return fmt.Errorf("read request body: %w", err)
-	}
-	if len(bytes.TrimSpace(body)) > 0 {
-		if err := checkFieldCase(body, obj); err != nil {
-			return err
-		}
-	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(body))
-	return capFieldNames(gincommon.StrictShouldBindJSON(c, obj))
-}
-
-func capFieldNames(err error) error {
-	p, ok := errors.AsType[*problem.Error](err)
-	if !ok {
-		return err
-	}
-	for i, f := range p.ValidationErrors {
-		p.ValidationErrors[i].Field = truncateFieldName(f.Field)
-	}
-	return p
+	return gincommon.StrictShouldBindJSONWith(c, obj, gincommon.StrictOptions{ //nolint:wrapcheck // the library's problem is the answer
+		ExactFieldNames:    true,
+		MaxFieldNameLength: maxEchoedFieldName,
+	})
 }
 
 func recordVersionFromIfMatch(header string) (int64, bool) {

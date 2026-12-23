@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -191,66 +190,4 @@ func TestBindErrResponse_WritesTheValidationFailedProblem(t *testing.T) {
 	p := decodeProblem(t, w.Body.Bytes())
 	assert.Equal(t, "VALIDATION_FAILED", p.ErrorCode)
 	assert.Equal(t, "The request body is empty.", p.Detail)
-}
-
-type w6bLeaf struct {
-	Name string `json:"name"`
-}
-
-type w6bTarget struct {
-	ID       string                          `json:"id"`
-	Leaf     *w6bLeaf                        `json:"leaf"`
-	Leaves   []w6bLeaf                       `json:"leaves"`
-	Matrix   [][]w6bLeaf                     `json:"matrix"`
-	Fixed    [2]w6bLeaf                      `json:"fixed"`
-	Tags     []string                        `json:"tags"`
-	Raw      []byte                          `json:"raw_bytes"`
-	RawPtr   *json.RawMessage                `json:"raw_ptr"`
-	Strs     map[string]string               `json:"strs"`
-	Nested   map[string]map[string]w6bLeaf   `json:"nested"`
-	Lists    map[string][]w6bLeaf            `json:"lists"`
-	Free     any                             `json:"free"`
-	FreeList []any                           `json:"free_list"`
-	Ptrs     map[string]*w6bLeaf             `json:"ptrs"`
-	Deep     map[string]map[string][]w6bLeaf `json:"deep"`
-}
-
-func TestCheckFieldCase_WalksMapsListsAndRawMessages(t *testing.T) {
-	cases := []struct {
-		name string
-		body string
-		want []string
-	}{
-		{"a raw message field may hold any object", `{"raw_ptr":{"anything":{"at":["all"]}}}`, nil},
-		{"a raw message field may hold any list", `{"raw_ptr":[{"x":1},{"y":[{"z":2}]}]}`, nil},
-		{"a byte slice field given an object is left to the decoder", `{"raw_bytes":{"x":1}}`, nil},
-		{"map keys are data, never reported", `{"strs":{"anything":"a","else":"b"},"nested":{"k1":{"k2":{"name":"n"}}}}`, nil},
-		{"map values of non-struct type hold any shape", `{"strs":{"a":{"x":1}}}`, nil},
-		{"a case variant under a nested map value", `{"nested":{"k1":{"k2":{"NAME":"n"}}}}`, []string{"nested.k1.k2.NAME"}},
-		{"a case variant in a list held by a map", `{"lists":{"k":[{"name":"a"},{"Name":"b"}]}}`, []string{"lists.k[1].Name"}},
-		{"a case variant three maps deep", `{"deep":{"a":{"b":[{"name":"n","nAme":1}]}}}`, []string{"deep.a.b[0].nAme"}},
-		{"a case variant behind a pointer value in a map", `{"ptrs":{"k":{"Name":1}}}`, []string{"ptrs.k.Name"}},
-		{"list items of a non-struct type are ignored", `{"tags":[{"x":1},["y"],"z"]}`, nil},
-		{"an object given where a list is declared is ignored", `{"leaves":{"x":1}}`, nil},
-		{"a list given where an object is declared is ignored", `{"leaf":[{"x":1}]}`, nil},
-		{"an object given where a string is declared is ignored", `{"id":{"x":1}}`, nil},
-		{"a list given where a string is declared is ignored", `{"id":[{"x":1}]}`, nil},
-		{"any-typed fields hold any shape", `{"free":{"a":{"b":1}},"free_list":[{"a":1},[{"b":2}]]}`, nil},
-		{"nested lists report the index of each level", `{"matrix":[[{"name":"a"}],[{"name":"b"},{"NAME":1}]]}`, []string{"matrix[1][1].NAME"}},
-		{"a fixed-size array is walked like a list", `{"fixed":[{"name":"a"},{"Name":1}]}`, []string{"fixed[1].Name"}},
-		{"a null value is ignored", `{"leaf":null,"leaves":null,"strs":null}`, nil},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := checkFieldCase([]byte(tc.body), &w6bTarget{})
-
-			if tc.want == nil {
-				require.NoError(t, err)
-				return
-			}
-			var unknown *unknownFieldsError
-			require.True(t, errors.As(err, &unknown), "error %v", err)
-			assert.Equal(t, tc.want, unknown.names)
-		})
-	}
 }

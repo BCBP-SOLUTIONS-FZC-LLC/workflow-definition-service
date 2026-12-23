@@ -217,7 +217,10 @@ func TestGetVersion_RepositoryReturnsAPlainError_Returns500WithTheGenericDetail(
 func TestGetVersion_InjectionStyleVersionID_IsRefusedAsNotAUUIDBeforeTheService(t *testing.T) {
 	t.Parallel()
 
-	for _, id := range []string{"1;DROP TABLE", "1' OR '1'='1"} {
+	for id, escaped := range map[string]string{
+		"1;DROP TABLE": "1%3BDROP%20TABLE",
+		"1' OR '1'='1": "1%27%20OR%20%271%27=%271",
+	} {
 		t.Run(id, func(t *testing.T) {
 			t.Parallel()
 			rec := &w6cGetCall{}
@@ -231,7 +234,7 @@ func TestGetVersion_InjectionStyleVersionID_IsRefusedAsNotAUUIDBeforeTheService(
 			assert.Equal(t, wantProblemType("BAD_REQUEST"), prob["type"])
 			assert.Equal(t, "invalid version_id: not a valid UUID", prob["detail"])
 			assert.Zero(t, rec.calls)
-			assert.Equal(t, "/api/v1/workflows/"+testWFID.String()+"/versions/"+id, prob["instance"])
+			assert.Equal(t, "/api/v1/workflows/"+testWFID.String()+"/versions/"+escaped, prob["instance"])
 			assert.Contains(t, w.Header().Get("Content-Type"), "application/problem+json")
 		})
 	}

@@ -33,6 +33,14 @@ func TestStrictBody_RefusalsAreTheSharedStrictBindingProblem(t *testing.T) {
 			body:       `{"Name":"Leave","key":"leave","bpmn_xml":"<x/>"}`,
 			wantFields: []problem.FieldError{{Field: "Name", Message: "is not a known field"}},
 		},
+		{
+			name: "a wrong-case name and an unknown one are named together",
+			body: `{"Name":"Leave","key":"leave","bpmn_xml":"<x/>","colour":"red"}`,
+			wantFields: []problem.FieldError{
+				{Field: "Name", Message: "is not a known field"},
+				{Field: "colour", Message: "is not a known field"},
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
