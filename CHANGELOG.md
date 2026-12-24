@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Changed (2026-12-24 — platform-gincommon v2.13.1, LLD rev 1.119)
+
+- **`platform-gincommon/v2` v2.13.0 → v2.13.1.** A request body with a wrong-case or unknown name is now refused even when it also holds a number too large for a 64-bit float, which closes that gap. A name repeated within one object is `400 VALIDATION_FAILED` with the message `appears more than once`, where the last value was taken. `docs/observability/metric-registry.md` names the new version; the registry is unchanged.
+
 ### Changed (2026-12-23 — platform-gincommon v2.13.0 and platform-events v2.7.0, LLD rev 1.118)
 
 - **`platform-gincommon/v2` v2.12.0 → v2.13.0 and `platform-events/v2` v2.5.0 → v2.7.0.** This service uses only the envelope of platform-events, which is unchanged. `docs/observability/metric-registry.md` names the new registry version.
