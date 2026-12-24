@@ -41,6 +41,19 @@ func TestStrictBody_RefusalsAreTheSharedStrictBindingProblem(t *testing.T) {
 				{Field: "colour", Message: "is not a known field"},
 			},
 		},
+		{
+			name: "a number too large for a float64 does not hide a wrong-case name or an unknown one",
+			body: `{"Name":"Leave","key":"leave","bpmn_xml":"<x/>","colour":1e400}`,
+			wantFields: []problem.FieldError{
+				{Field: "Name", Message: "is not a known field"},
+				{Field: "colour", Message: "is not a known field"},
+			},
+		},
+		{
+			name:       "a name repeated within one object",
+			body:       `{"name":"Leave","key":"leave","bpmn_xml":"<x/>","name":"Holiday"}`,
+			wantFields: []problem.FieldError{{Field: "name", Message: "appears more than once"}},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

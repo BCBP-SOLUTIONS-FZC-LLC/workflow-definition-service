@@ -32,7 +32,7 @@ The **Workflow Definition Service** acts as the design-time control plane for th
 
 - **Language**: Go 1.27
 - **HTTP Framework**: Gin (REST APIs)
-- **Shared Middleware Library**: `platform-gincommon/v2` v2.13.0 — the only path for logs, metrics and traces: correlation IDs, OTel HTTP/gRPC spans, the `platform_http_*` Prometheus series, structured Zap logging, panic recovery, gateway header authentication, tenant context propagation, per-route RBAC, per-request timeout middleware, and graceful telemetry shutdown. See §1.6 for the full middleware integration.
+- **Shared Middleware Library**: `platform-gincommon/v2` v2.13.1 — the only path for logs, metrics and traces: correlation IDs, OTel HTTP/gRPC spans, the `platform_http_*` Prometheus series, structured Zap logging, panic recovery, gateway header authentication, tenant context propagation, per-route RBAC, per-request timeout middleware, and graceful telemetry shutdown. See §1.6 for the full middleware integration.
 - **Database**: PostgreSQL (schema: `workflow_definition`)
 - **Database Driver**: `platform-pgcommon/v2` v2.2.1 — wraps `github.com/jackc/pgx/v5` with RLS GUC injection (`app.tenant_id`, `app.user_id`, `app.tenant_roles`), slow-query logging, OTel tracing, Prometheus pool metrics, transaction helpers, pool health check, and a golang-migrate-based `migrate.Runner`. See §1.7 for the full integration.
 - **Database Tooling**: `sqlc` for type-safe query generation, `platform-pgcommon/v2 migrate.Runner` for schema migrations.
@@ -5190,6 +5190,7 @@ Developer documentation is the repository's Markdown: `README.md`, `ARCHITECTURE
 | 1.116 | 2026-12-17 | **Connector catalogue at `workflow-connectors/v2` v2.5.0** (§1.1, §10.14). The `send-email` entry lists `recipients` and `attachments` among its outputs, so a workflow step can map the addresses an accepted mail went to and the files it carried. No route, schema or event changes. |
 | 1.117 | 2026-12-20 | **`platform-gincommon/v2` v2.12.0** (§1.1). The observability registry adds entries for the browser SDK and approves the encryption library's metrics. No metric, route, schema or event of this service changes. |
 | 1.118 | 2026-12-23 | **`platform-gincommon/v2` v2.13.0 and `platform-events/v2` v2.7.0** (§1.1). The shared library checks the field names of a request body, case included, and names wrong-case and unknown fields together. A body that is not an object is refused with the detail `The request body must be an object.` The problem's `instance` is the request path as received, escapes included. No route, schema or event changes. |
+| 1.119 | 2026-12-24 | **`platform-gincommon/v2` v2.13.1** (§1.1). The field names of a strict request body are checked even when the body holds a number too large for a 64-bit float. This closes a gap in which such a body skipped the check. A name repeated within one object is refused with the message `appears more than once`. No route, schema or event changes. |
 ---
 
 ## Appendix E: Open Items
