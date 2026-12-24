@@ -367,7 +367,7 @@ tenantID, userID, ok := mustCtx(c) // reads the identity RequireIdentity stored
 - `errorCode` is the stable machine-readable value; branch on it, never on `detail`. The codes and titles are constants in `internal/adapter/inbound/http/handler/codes.go`.
 - Codes the library defines (`BAD_REQUEST`, `VALIDATION_FAILED`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ROUTE_NOT_FOUND`, `METHOD_NOT_ALLOWED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `INTERNAL_ERROR`) use `https://errors.company.com/platform/<slug>`; this service's own use `https://errors.company.com/definition/<slug>`.
 - `traceId` correlates logs and traces; the request id is the `X-Request-ID` response header only. A `500` has no `detail`.
-- A request body that is empty, is not JSON, has data after its JSON value, has an unknown field or breaks a field rule is `400 VALIDATION_FAILED`, with each field in `validationErrors` (`{field, message}`) and the library's fixed messages. Public request bodies are strict.
+- A request body that is empty, is not JSON, is not an object, has data after its JSON value, has an unknown field or breaks a field rule is `400 VALIDATION_FAILED`, with each field in `validationErrors` (`{field, message}`) and the library's fixed messages. Public request bodies are strict.
 - A stale draft save carries `current_record_version`; a plan quota refusal carries `plan_code`, `limit` and `current_count`; a module archive refused for its uses carries `uses`.
 - The `ProblemDetails` and `ValidationError` schemas of both OpenAPI documents are platform-gincommon's own copy; a contract test fails when they differ.
 

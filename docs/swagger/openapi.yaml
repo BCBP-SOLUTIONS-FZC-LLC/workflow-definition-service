@@ -1486,8 +1486,9 @@ components:
     BadRequest:
       description: >
         Malformed request. VALIDATION_FAILED: a body that is empty (detail `The request
-        body is empty.`), not JSON (`The request body is not valid JSON.`) or has data
-        after its JSON value (`The request body has data after its JSON value.`), or a
+        body is empty.`), not JSON (`The request body is not valid JSON.`), not an object
+        (`The request body must be an object.`) or has data after its JSON value
+        (`The request body has data after the JSON value.`), or a
         missing, empty, mistyped or unknown field (no detail; each field named in
         `validationErrors` with `is required`, `must be a string`, `must be an integer`,
         `is not a known field` and the like). BAD_REQUEST: a path id that is not a UUID

@@ -104,7 +104,7 @@ func TestPublishVersion_DataAfterTheJSONValue_IsRefusedAsInvalidJSON(t *testing.
 	}
 }
 
-func TestPublishVersion_BodyThatIsNotAnObject_IsRefusedAsInvalidJSONNamingNoField(t *testing.T) {
+func TestPublishVersion_BodyThatIsNotAnObject_IsRefusedAsNotAnObjectNamingNoField(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -127,7 +127,7 @@ func TestPublishVersion_BodyThatIsNotAnObject_IsRefusedAsInvalidJSONNamingNoFiel
 			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 			p := w6dDecodeProblem(t, w)
 			assert.Equal(t, "VALIDATION_FAILED", p.Code)
-			assert.Equal(t, "The request body is not valid JSON.", p.Detail)
+			assert.Equal(t, "The request body must be an object.", p.Detail)
 			assert.Empty(t, p.InvalidParams, "the refusal names no field")
 			assert.Zero(t, spy.calls, "a body that is not an object must not reach the service")
 		})

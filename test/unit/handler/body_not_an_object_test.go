@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBodyThatIsNotAnObject_IsRefusedAsInvalidJSONNamingNoField(t *testing.T) {
+func TestBodyThatIsNotAnObject_IsRefusedAsNotAnObjectNamingNoField(t *testing.T) {
 	t.Parallel()
 
 	bodies := map[string]string{
@@ -31,7 +31,7 @@ func TestBodyThatIsNotAnObject_IsRefusedAsInvalidJSONNamingNoField(t *testing.T)
 				assert.False(t, reached, "a body that is not an object must not reach the service")
 				p := decodeNulProblem(t, w.Body.Bytes())
 				assert.Equal(t, "VALIDATION_FAILED", p.Code)
-				assert.Equal(t, "The request body is not valid JSON.", p.Detail)
+				assert.Equal(t, "The request body must be an object.", p.Detail)
 				assert.Empty(t, p.InvalidParams, "the refusal names no field")
 			})
 		}
